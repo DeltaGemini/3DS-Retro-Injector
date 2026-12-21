@@ -63,7 +63,7 @@ def scan(path: Path, words: list[str]) -> list[str]:
         return []
     problems = []
     for n, line in enumerate(text.splitlines(), 1):
-        if "personal-data: allow" in line or "GBA2CIA_REF=" in line:  # the pinned upstream commit
+        if "personal-data: allow" in line or "GBA2CIA_REF=" in line or "uses: " in line:  # pinned commits
             continue
         for ip in IPV4.findall(line):
             if all(0 <= int(p) <= 255 for p in ip.split(".")) and not ALLOWED_IPS.match(ip):

@@ -27,3 +27,9 @@ No ROMs are included. Use dumps of games you own. Not affiliated with Nintendo.
 
     pip install -r requirements-dev.txt
     ruff check . && pytest -q
+
+## Pull the prebuilt image
+
+GitHub builds the image (linux/amd64) and publishes it to `ghcr.io/deltagemini/nsui` on every push to
+`main`, every `v*` tag and weekly. To use it instead of building on the server, replace `build: .` in
+`docker-compose.yml` with `image: ghcr.io/deltagemini/nsui:latest`, then `docker compose pull && docker compose up -d`.
