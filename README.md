@@ -49,6 +49,6 @@ No ROMs are included. Use dumps of games you own. Not affiliated with Nintendo.
 
 ## Pull the prebuilt image
 
-GitHub builds the image (linux/amd64) and publishes it to `ghcr.io/deltagemini/nsui` on every push to
+GitHub builds the image (linux/amd64 and linux/arm64, so a Raspberry Pi 4 on a 64-bit OS works; 32-bit Pi OS does not) and publishes it to `ghcr.io/deltagemini/nsui` on every push to
 `main`, every `v*` tag and weekly. To use it instead of building on the server, replace `build: .` in
 `docker-compose.yml` with `image: ghcr.io/deltagemini/nsui:latest`, then `docker compose pull && docker compose up -d`.
