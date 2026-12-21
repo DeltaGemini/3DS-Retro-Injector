@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from nsui import __version__
-from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia
+from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, save_output
 from nsui.runner_errors import BuildError
 
 HERE = Path(__file__).parent
@@ -72,6 +72,7 @@ async def build(
             await _read(icon),
             await _read(banner),
         )
+        saved = await run_in_threadpool(save_output, stem, cia)
     except BuildError as exc:
         return templates.TemplateResponse(
             request,
@@ -79,8 +80,7 @@ async def build(
             {"modes": MODES, "saves": SAVES, "rtcs": RTCS, "error": str(exc)},
             status_code=400,
         )
-    return Response(
-        cia,
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{stem}.cia"'},
-    )
+    headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
+    if saved:
+        headers["X-Saved-As"] = saved
+    return Response(cia, media_type="application/octet-stream", headers=headers)

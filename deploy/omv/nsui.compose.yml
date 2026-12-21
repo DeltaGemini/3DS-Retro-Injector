@@ -1,0 +1,34 @@
+# NSUI for the openmediavault Compose plugin (Services > Compose > Files).
+# Paste into the "Compose" box. Put your real values in the "Environment" box
+# (template: nsui.env.example). No personal values live in this file.
+services:
+  nsui:
+    # :latest appears once the branch is merged to main. Until then use the branch tag.
+    image: ghcr.io/deltagemini/nsui:${NSUI_TAG:-latest}
+    container_name: nsui
+    restart: unless-stopped
+    # Run as the user that owns the share, so the .cia files it writes belong to you.
+    user: "${PUID:?Set PUID}:${PGID:?Set PGID}"
+    ports:
+      - "${NSUI_PORT:-8090}:8080"
+    volumes:
+      # Every build is also saved here (a rebuild of the same game replaces its file).
+      - ${LIBRARY_DIR:?Set LIBRARY_DIR}/roms/3ds/vc-injectors:/output
+      # Optional, for a server with no internet access: your own copy of goomba.gba
+      # (Game Boy / Game Boy Color support), then uncomment NSUI_GOOMBA_PATH below.
+      # - ${GOOMBA_FILE}:/goomba/goomba.gba:ro
+    environment:
+      - NSUI_OUTPUT_DIR=/output
+      # - NSUI_GOOMBA_PATH=/goomba/goomba.gba
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - nsui-net
+
+networks:
+  nsui-net:

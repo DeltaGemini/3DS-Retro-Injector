@@ -10,6 +10,7 @@ The repo is PUBLIC. Never commit ROMs, .cia files, names, emails, hostnames or I
 - nsui/runner.py: validates input, runs gba2cia with an argument list in a temp dir. All user-facing build errors are BuildError.
 - nsui/goomba.py: GB/GBC = Goomba Color (a GBA emulator ROM) + the game, then the normal GBA path. Goomba is downloaded at run time from a pinned commit (SHA-256 checked), never committed. NSUI_GOOMBA_PATH overrides.
 - scripts/make_test_roms.py: made-up header-only test ROMs, used by tests and CI.
+- NSUI_OUTPUT_DIR: also save each .cia there (runner.save_output). deploy/omv/: OpenMediaVault compose + env template.
 - nsui/config.py: env settings. NSUI_GBA2CIA overrides the tool path.
 - Dockerfile: stage 1 builds gba2cia at GBA2CIA_REF; bump that SHA to update, then run the tests.
 

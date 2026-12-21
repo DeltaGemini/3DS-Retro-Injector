@@ -123,3 +123,30 @@ def test_real_tool_builds_game_boy_cia(client, real_tool):
         pytest.skip("Goomba Color could not be downloaded")
     r = post(client, rom=synthetic_gb(color=True), name="Real.gbc")
     assert r.status_code == 200 and len(r.content) > 100_000
+
+
+def test_build_is_also_saved_to_the_output_folder(client, fake_tool, tmp_path, monkeypatch):
+    import dataclasses
+
+    from nsui import runner
+
+    out = tmp_path / "vc-injectors"
+    monkeypatch.setattr(runner, "settings", dataclasses.replace(runner.settings, output_dir=str(out)))
+    r = post(client, name="My Game.gba")
+    assert r.status_code == 200 and r.headers["x-saved-as"] == "My Game.cia"
+    assert (out / "My Game.cia").read_bytes() == r.content
+    second = post(client, name="My Game.gba", title="Again")  # a rebuild replaces the file
+    assert (out / "My Game.cia").read_bytes() == second.content
+    assert sorted(p.name for p in out.iterdir()) == ["My Game.cia"]
+
+
+def test_unwritable_output_folder_is_reported(client, fake_tool, tmp_path, monkeypatch):
+    import dataclasses
+
+    from nsui import runner
+
+    blocker = tmp_path / "file"
+    blocker.write_text("not a folder")
+    monkeypatch.setattr(runner, "settings", dataclasses.replace(runner.settings, output_dir=str(blocker)))
+    r = post(client)
+    assert r.status_code == 400 and "could not be saved" in r.text

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import tempfile
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -106,3 +108,27 @@ def build_cia(rom: Upload, opts: Options, patch: Upload | None, icon: Upload | N
         if done.returncode != 0 or not out.exists():
             raise BuildError(f"gba2cia could not build this ROM:\n{log[-1500:]}")
         return stem, out.read_bytes(), log
+
+
+def save_output(stem: str, cia: bytes) -> str | None:
+    """If NSUI_OUTPUT_DIR is set, also write the .cia there (replacing an earlier build of the same game).
+
+    Returns the file name written, or None when no output folder is configured.
+    """
+    if not settings.output_dir:
+        return None
+    folder = Path(settings.output_dir)
+    name = f"{stem}.cia"
+    tmp = folder / f".{name}.part"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        tmp.write_bytes(cia)
+        os.replace(tmp, folder / name)
+    except OSError as exc:
+        with suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise BuildError(
+            f"The .cia was built but could not be saved to the output folder ({exc.strerror}). "
+            "Check that the folder is writable by the container's user (PUID/PGID)."
+        ) from exc
+    return name

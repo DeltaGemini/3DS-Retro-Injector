@@ -27,6 +27,14 @@ so treat installs and saves as unconfirmed until someone checks.
 Then open `http://<server>:8080`. The first build compiles gba2cia (a few minutes). Nothing is stored:
 ROMs are handled in memory and a temporary folder.
 
+## Saving builds to a folder
+
+Set `NSUI_OUTPUT_DIR` (the OMV compose file sets it to `/output`) and every build is also written there as
+`<game>.cia`; rebuilding the same game replaces its file. The container's user needs write access, so the
+OMV file runs it as `PUID`/`PGID`. Without it, builds are only returned as a browser download.
+
+`deploy/omv/` has a compose file and environment template for the openmediavault Compose plugin.
+
 ## Options
 
 Virtual Console mode (the GBA hardware inside the 3DS) or dual-screen mode, save type, clock, an optional
