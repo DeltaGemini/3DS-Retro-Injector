@@ -1,0 +1,29 @@
+[project]
+name = "nsui"
+version = "0.1.0"
+description = "Self-hosted web front end that turns GBA ROMs into installable 3DS titles"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dynamic = ["dependencies"]
+
+[tool.setuptools]
+packages = ["nsui"]
+package-data = { nsui = ["templates/*", "static/*"] }
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

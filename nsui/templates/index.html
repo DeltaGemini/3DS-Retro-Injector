@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NSUI: GBA to 3DS CIA</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <h1>GBA to 3DS</h1>
+    <p class="lede">Turn a Game Boy Advance ROM into an installable 3DS title (.cia).
+      Use dumps of games you own. Install with FBI on a console running Luma3DS.</p>
+    {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
+    <form method="post" action="/build" enctype="multipart/form-data">
+      <label>ROM (.gba) <input type="file" name="rom" accept=".gba" required></label>
+      <label>Title <input type="text" name="title" maxlength="40" placeholder="From the file name"></label>
+      <label>Publisher <input type="text" name="publisher" maxlength="40"></label>
+      <label>Mode
+        <select name="mode">
+          <option value="vc">Virtual Console (GBA hardware, exact speed)</option>
+          <option value="dual">Dual screen (emulator, touch panel)</option>
+        </select>
+      </label>
+      <label>Save type
+        <select name="save">{% for s in saves %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
+      </label>
+      <label>Clock (RTC)
+        <select name="rtc">{% for r in rtcs %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select>
+      </label>
+      <details>
+        <summary>Optional: patch, icon, banner</summary>
+        <label>ROM-hack patch (.ips .ups .bps) <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
+        <label>Icon <input type="file" name="icon" accept="image/*"></label>
+        <label>Banner <input type="file" name="banner" accept="image/*"></label>
+      </details>
+      <button type="submit">Build .cia</button>
+    </form>
+  </main>
+</body>
+</html>

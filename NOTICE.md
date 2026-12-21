@@ -1,0 +1,16 @@
+# Third-party material
+
+NSUI is a web front end. The conversion itself is done by **gba2cia**, which the Docker
+build compiles from a pinned upstream commit (see `GBA2CIA_REF` in the `Dockerfile`).
+
+| Component | Origin | Licence |
+|-----------|--------|---------|
+| gba2cia (Copyright (c) 2026 Loic Aviez) | [lxwiq/gba-to-3ds-cia](https://github.com/lxwiq/gba-to-3ds-cia) | MIT |
+| Structural template bytes inside gba2cia | [vedoot/vcoven](https://github.com/vedoot/vcoven) | MIT |
+| GBA player built into gba2cia (dual-screen mode), built with the mGBA core | [mGBA](https://github.com/mgba-emu/mgba) | MPL-2.0 |
+| Banner template inside gba2cia | bannertool forks (Steveice10, carstene1ns, diasurgical) | MIT |
+
+The image carries upstream's own `LICENSE` and `NOTICE.md` in `/usr/share/licenses/gba2cia/`.
+The mGBA source is available from its repository above.
+
+No game data is included. Use dumps of games you own.

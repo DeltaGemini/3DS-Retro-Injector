@@ -1,0 +1,11 @@
+.env
+.personal-denylist
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.cia
+*.gba
+*.gb
+*.gbc

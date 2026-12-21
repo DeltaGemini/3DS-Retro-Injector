@@ -1,0 +1,19 @@
+# NSUI on the home server. Nothing is stored: ROMs are processed in memory and a
+# temporary folder, and the .cia is returned to the browser.
+services:
+  nsui:
+    build: .
+    image: nsui:local
+    container_name: nsui
+    restart: unless-stopped
+    ports:
+      # Published on the home-network address only. The default, 127.0.0.1,
+      # keeps it reachable from the server itself. Set NSUI_BIND_ADDRESS in .env.
+      - "${NSUI_BIND_ADDRESS:-127.0.0.1}:${NSUI_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
