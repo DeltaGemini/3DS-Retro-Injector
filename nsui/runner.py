@@ -5,20 +5,19 @@ from __future__ import annotations
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from nsui.config import settings
+from nsui.goomba import check_gb_rom, wrap_rom
+from nsui.runner_errors import BuildError
 
 MODES = ("vc", "dual")
 SAVES = ("auto", "none", "eeprom4k", "eeprom64k", "sram", "flash512k", "flash1m")
 RTCS = ("auto", "on", "off")
 PATCH_SUFFIXES = {".ips", ".ups", ".bps"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
-
-
-class BuildError(Exception):
-    """A problem the user can fix; the message is safe to show."""
+GB_SUFFIXES = {".gb", ".gbc"}
 
 
 @dataclass
@@ -48,6 +47,16 @@ def safe_stem(name: str) -> str:
     return stem[:60] or "game"
 
 
+def _wrap_game_boy(rom: Upload, opts: Options, stem: str, patch: Upload | None):
+    """Turn a GB/GBC ROM into a GBA ROM (Goomba + game) and force the settings Goomba needs."""
+    if patch is not None:
+        raise BuildError("Patches can only be applied to GBA ROMs.")
+    header_title, _color = check_gb_rom(rom.data)
+    # Goomba keeps its saves in SRAM and has no clock. The console's SRAM is 32 KB.
+    wrapped = replace(opts, save="sram", rtc="off", title=opts.title or header_title.title()[:40])
+    return Upload(f"{stem}.gba", wrap_rom(rom.data)), wrapped
+
+
 def _check_suffix(upload: Upload, allowed: set[str], what: str) -> str:
     suffix = Path(upload.name).suffix.lower()
     if suffix not in allowed:
@@ -58,10 +67,12 @@ def _check_suffix(upload: Upload, allowed: set[str], what: str) -> str:
 def build_cia(rom: Upload, opts: Options, patch: Upload | None, icon: Upload | None, banner: Upload | None):
     """Return (stem, cia bytes, tool log). Raises BuildError for bad input or a failed build."""
     opts.validate()
-    _check_suffix(rom, {".gba"}, "The ROM")
+    stem = safe_stem(rom.name)
+    if Path(rom.name).suffix.lower() in GB_SUFFIXES:
+        rom, opts = _wrap_game_boy(rom, opts, stem, patch)
+    _check_suffix(rom, {".gba"}, "The ROM (.gba, .gb or .gbc)")
     if not rom.data or len(rom.data) > settings.max_rom_bytes:
         raise BuildError("The ROM is empty or larger than 32 MiB.")
-    stem = safe_stem(rom.name)
     with tempfile.TemporaryDirectory(prefix="nsui-") as tmp:
         work = Path(tmp)
         rom_path = work / "game.gba"

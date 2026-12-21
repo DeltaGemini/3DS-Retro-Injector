@@ -8,7 +8,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from nsui import __version__
-from nsui.runner import MODES, RTCS, SAVES, BuildError, Options, Upload, build_cia
+from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia
+from nsui.runner_errors import BuildError
 
 HERE = Path(__file__).parent
 app = FastAPI(title="NSUI", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)

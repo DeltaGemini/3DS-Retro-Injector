@@ -9,3 +9,4 @@ input, select, button { font: inherit; padding: .5rem; }
 button { cursor: pointer; font-weight: 700; }
 details { display: grid; gap: .9rem; }
 .error { white-space: pre-wrap; padding: .75rem; border: 1px solid #c33; border-radius: .4rem; }
+.hint { margin: 0; opacity: .75; font-weight: 400; }

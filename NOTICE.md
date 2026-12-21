@@ -13,4 +13,8 @@ build compiles from a pinned upstream commit (see `GBA2CIA_REF` in the `Dockerfi
 The image carries upstream's own `LICENSE` and `NOTICE.md` in `/usr/share/licenses/gba2cia/`.
 The mGBA source is available from its repository above.
 
+Game Boy and Game Boy Color games run inside **Goomba Color** (Flubba and Dwedit; the
+[lesserkuma fork](https://github.com/lesserkuma/goombacolor) is used). It is downloaded at run time and is
+not part of this repository or the image. Its source repositories state no licence.
+
 No game data is included. Use dumps of games you own.

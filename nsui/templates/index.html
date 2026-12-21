@@ -9,11 +9,11 @@
 <body>
   <main>
     <h1>GBA to 3DS</h1>
-    <p class="lede">Turn a Game Boy Advance ROM into an installable 3DS title (.cia).
+    <p class="lede">Turn a Game Boy Advance, Game Boy or Game Boy Color ROM into an installable 3DS title (.cia).
       Use dumps of games you own. Install with FBI on a console running Luma3DS.</p>
     {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
     <form method="post" action="/build" enctype="multipart/form-data">
-      <label>ROM (.gba) <input type="file" name="rom" accept=".gba" required></label>
+      <label>ROM (.gba, .gb or .gbc) <input type="file" name="rom" accept=".gba,.gb,.gbc" required></label>
       <label>Title <input type="text" name="title" maxlength="40" placeholder="From the file name"></label>
       <label>Publisher <input type="text" name="publisher" maxlength="40"></label>
       <label>Mode
@@ -30,6 +30,7 @@
       </label>
       <details>
         <summary>Optional: patch, icon, banner</summary>
+        <p class="hint">Game Boy and Game Boy Color games run inside the Goomba Color emulator, so save type and clock are set for you and patches are not supported.</p>
         <label>ROM-hack patch (.ips .ups .bps) <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
         <label>Icon <input type="file" name="icon" accept="image/*"></label>
         <label>Banner <input type="file" name="banner" accept="image/*"></label>

@@ -1,4 +1,5 @@
-from conftest import synthetic_rom
+from conftest import FAKE_GOOMBA
+from make_test_roms import synthetic_gb, synthetic_rom
 
 
 def post(client, rom=None, name="game.gba", **data):
@@ -57,4 +58,68 @@ def test_missing_tool_is_reported(client, monkeypatch):
 
 def test_real_tool_builds_a_cia(client, real_tool):
     r = post(client, title="Test")
+    assert r.status_code == 200 and len(r.content) > 100_000
+
+
+def test_game_boy_rom_is_wrapped_in_goomba(client, fake_tool, fake_goomba):
+    r = post(client, rom=synthetic_gb(), name="Tetris Clone.gb")
+    assert r.status_code == 200
+    assert r.headers["content-disposition"] == 'attachment; filename="Tetris Clone.cia"'
+    # the tool saw Goomba followed by the whole game, with Goomba's save type and no clock
+    assert f"INPUT={len(FAKE_GOOMBA) + 0x8000}".encode() in r.content
+    assert b"--save sram" in r.content and b"--rtc off" in r.content
+    assert b"--title Testgame" in r.content  # from the ROM header
+
+
+def test_game_boy_color_rom_and_title_override(client, fake_tool, fake_goomba):
+    r = post(client, rom=synthetic_gb(color=True), name="x.gbc", title="Mine", save="flash1m", rtc="on")
+    assert r.status_code == 200
+    assert b"--title Mine" in r.content and b"--save sram" in r.content and b"--rtc off" in r.content
+
+
+def test_short_game_boy_rom_is_padded_to_its_declared_size(client, fake_tool, fake_goomba):
+    rom = synthetic_gb(size=0x4000)  # header declares 32 KiB
+    assert f"INPUT={len(FAKE_GOOMBA) + 0x8000}".encode() in post(client, rom=rom, name="s.gb").content
+
+
+def test_not_a_game_boy_rom(client, fake_tool, fake_goomba):
+    r = post(client, rom=b"\0" * 0x8000, name="junk.gb")
+    assert r.status_code == 400 and "does not look like a Game Boy ROM" in r.text
+
+
+def test_patch_is_refused_for_game_boy(client, fake_tool, fake_goomba):
+    files = {
+        "rom": ("g.gb", synthetic_gb(), "application/octet-stream"),
+        "patch": ("p.ips", b"PATCH", "application/octet-stream"),
+    }
+    r = client.post("/build", files=files, data={})
+    assert r.status_code == 400 and "only be applied to GBA" in r.text
+
+
+def test_missing_goomba_is_explained(client, fake_tool, monkeypatch):
+    import urllib.request
+
+    from nsui import goomba
+
+    def boom(*a, **k):
+        raise OSError("offline")
+
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    monkeypatch.setattr(goomba, "get_goomba", goomba.get_goomba)  # use the real one
+    monkeypatch.setattr(goomba.tempfile, "gettempdir", lambda: str(fake_tool.parent / "empty"))
+    (fake_tool.parent / "empty").mkdir()
+    r = post(client, rom=synthetic_gb(), name="g.gb")
+    assert r.status_code == 400 and "NSUI_GOOMBA_PATH" in r.text
+
+
+def test_real_tool_builds_game_boy_cia(client, real_tool):
+    from nsui import goomba
+
+    try:
+        goomba.get_goomba()
+    except Exception:
+        import pytest
+
+        pytest.skip("Goomba Color could not be downloaded")
+    r = post(client, rom=synthetic_gb(color=True), name="Real.gbc")
     assert r.status_code == 200 and len(r.content) > 100_000

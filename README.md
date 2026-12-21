@@ -1,12 +1,23 @@
 # NSUI
 
-A self-hosted web page that turns a Game Boy Advance ROM into an installable Nintendo 3DS title (`.cia`),
+A self-hosted web page that turns a Game Boy Advance, Game Boy or Game Boy Color ROM into an installable Nintendo 3DS title (`.cia`),
 for a home server or NAS. Upload a ROM, get a `.cia`, install it with FBI on a console running Luma3DS.
 
 The conversion is done by [gba2cia](https://github.com/lxwiq/gba-to-3ds-cia); NSUI adds the web page,
 input checks and a hardened container. See [NOTICE.md](NOTICE.md).
 
-**Status: early.** GBA only. It has not yet been tried on a console. GB/GBC is planned.
+**Status: early.** GBA, GB and GBC all build end to end in CI. None of it has been tried on a console yet,
+so treat installs and saves as unconfirmed until someone checks.
+
+## How each system works
+
+- **GBA:** the ROM is packaged as a Virtual Console title and runs on the GBA hardware inside the 3DS.
+- **GB and GBC:** the 3DS has no Game Boy hardware, so the game is appended to
+  [Goomba Color](https://github.com/lesserkuma/goombacolor), a Game Boy emulator that is itself a GBA ROM,
+  and that is packaged like any GBA game. Goomba is fetched once on first use (pinned commit, SHA-256
+  checked) and not stored in this repository or image. It has no published licence file, which is why.
+  Offline, or to use your own copy, mount `goomba.gba` and set `NSUI_GOOMBA_PATH`. Saves use the console's
+  32 KB SRAM; the game's own menu (L+R) handles save states.
 
 ## Run it
 

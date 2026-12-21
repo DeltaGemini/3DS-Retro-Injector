@@ -28,6 +28,8 @@ CHECKS = {
     "API-key-shaped string": re.compile(r"\b[A-Fa-f0-9]{40,}\b"),
     "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
 }
+# Lines that carry pinned commit hashes (not keys): the marker, the Dockerfile pin, workflow action pins.
+EXEMPT = ("personal-data: allow", "GBA2CIA_REF=", "uses: ")
 SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2"}
 SELF = Path(__file__).resolve()
 LICENCE_FILES = re.compile(r"(?!)")  # no licence files need the email check relaxed
@@ -63,7 +65,12 @@ def scan(path: Path, words: list[str]) -> list[str]:
         return []
     problems = []
     for n, line in enumerate(text.splitlines(), 1):
-        if "personal-data: allow" in line or "GBA2CIA_REF=" in line or "uses: " in line:  # pinned commits
+        if (
+            "personal-data: allow" in line
+            or "GBA2CIA_REF=" in line
+            or "uses: " in line
+            or "sha256" in line.lower()
+        ):  # pinned commits
             continue
         for ip in IPV4.findall(line):
             if all(0 <= int(p) <= 255 for p in ip.split(".")) and not ALLOWED_IPS.match(ip):

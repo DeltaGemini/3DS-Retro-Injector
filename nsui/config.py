@@ -9,6 +9,7 @@ class Settings:
     host: str = os.environ.get("NSUI_HOST", "0.0.0.0")  # noqa: S104 (inside the container)
     port: int = int(os.environ.get("NSUI_PORT", "8080"))
     gba2cia: str = os.environ.get("NSUI_GBA2CIA", "gba2cia")
+    goomba_path: str = os.environ.get("NSUI_GOOMBA_PATH", "")
     max_rom_bytes: int = 32 * 1024 * 1024  # a GBA cartridge address space is 32 MiB
     max_aux_bytes: int = 8 * 1024 * 1024  # patch, icon, banner
     build_timeout: int = int(os.environ.get("NSUI_BUILD_TIMEOUT", "120"))
