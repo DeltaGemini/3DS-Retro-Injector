@@ -150,3 +150,47 @@ def test_unwritable_output_folder_is_reported(client, fake_tool, tmp_path, monke
     monkeypatch.setattr(runner, "settings", dataclasses.replace(runner.settings, output_dir=str(blocker)))
     r = post(client)
     assert r.status_code == 400 and "could not be saved" in r.text
+
+
+def _wav(seconds: float = 1.0) -> bytes:
+    import io
+    import math
+    import struct
+    import wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(22050)
+        w.writeframes(
+            b"".join(struct.pack("<h", int(8000 * math.sin(i / 20))) for i in range(int(22050 * seconds)))
+        )
+    return buf.getvalue()
+
+
+def test_banner_sound_is_passed_on(client, fake_tool):
+    files = {
+        "rom": ("g.gba", synthetic_rom(), "application/octet-stream"),
+        "sound": ("jingle.wav", _wav(), "audio/wav"),
+    }
+    r = client.post("/build", files=files, data={})
+    assert r.status_code == 200 and b"--banner-sound" in r.content
+
+
+def test_banner_sound_must_be_wav(client, fake_tool):
+    files = {
+        "rom": ("g.gba", synthetic_rom(), "application/octet-stream"),
+        "sound": ("jingle.mp3", b"x" * 100, "audio/mpeg"),
+    }
+    r = client.post("/build", files=files, data={})
+    assert r.status_code == 400 and "banner sound must be one of" in r.text
+
+
+def test_real_tool_accepts_banner_sound(client, real_tool):
+    files = {
+        "rom": ("g.gba", synthetic_rom(), "application/octet-stream"),
+        "sound": ("jingle.wav", _wav(4.0), "audio/wav"),
+    }
+    r = client.post("/build", files=files, data={"title": "Sound"})
+    assert r.status_code == 200 and len(r.content) > 100_000

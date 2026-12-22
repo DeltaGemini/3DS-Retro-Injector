@@ -66,7 +66,14 @@ def _check_suffix(upload: Upload, allowed: set[str], what: str) -> str:
     return suffix
 
 
-def build_cia(rom: Upload, opts: Options, patch: Upload | None, icon: Upload | None, banner: Upload | None):
+def build_cia(
+    rom: Upload,
+    opts: Options,
+    patch: Upload | None,
+    icon: Upload | None,
+    banner: Upload | None,
+    sound: Upload | None = None,
+):
     """Return (stem, cia bytes, tool log). Raises BuildError for bad input or a failed build."""
     opts.validate()
     stem = safe_stem(rom.name)
@@ -88,6 +95,7 @@ def build_cia(rom: Upload, opts: Options, patch: Upload | None, icon: Upload | N
             ("--patch", patch, PATCH_SUFFIXES, "A patch"),
             ("--icon", icon, IMAGE_SUFFIXES, "The icon"),
             ("--banner", banner, IMAGE_SUFFIXES, "The banner"),
+            ("--banner-sound", sound, {".wav"}, "The banner sound"),
         ):
             if up is None:
                 continue

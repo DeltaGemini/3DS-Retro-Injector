@@ -52,6 +52,7 @@ async def build(
     patch: UploadFile | None = File(None),
     icon: UploadFile | None = File(None),
     banner: UploadFile | None = File(None),
+    sound: UploadFile | None = File(None),
     title: str = Form(""),
     publisher: str = Form(""),
     mode: str = Form("vc"),
@@ -71,6 +72,7 @@ async def build(
             await _read(patch),
             await _read(icon),
             await _read(banner),
+            await _read(sound),
         )
         saved = await run_in_threadpool(save_output, stem, cia)
     except BuildError as exc:
