@@ -3,23 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NSUI: GBA to 3DS CIA</title>
+  <title>NSUI: ROM to 3DS CIA</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <main>
-    <h1>GBA to 3DS</h1>
-    <p class="lede">Turn a Game Boy Advance, Game Boy or Game Boy Color ROM into an installable 3DS title (.cia).
-      Use dumps of games you own. Install with FBI on a console running Luma3DS.</p>
+    <nav><a href="/">Build</a> <a href="/templates">Templates</a></nav>
+    <h1>ROM to 3DS</h1>
+    <p class="lede">Turn a ROM into an installable 3DS title (.cia). GBA, Game Boy, Game Boy Color, NES,
+      SNES and Mega Drive. Use dumps of games you own. Install with FBI on a console running Luma3DS.</p>
     {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
     <form method="post" action="/build" enctype="multipart/form-data">
-      <label>ROM (.gba, .gb or .gbc) <input type="file" name="rom" accept=".gba,.gb,.gbc" required></label>
-      <label>Title <input type="text" name="title" maxlength="40" placeholder="From the file name"></label>
+      <label>ROM (.gba .gb .gbc .nes .sfc .smc .md .gen .smd)
+        <input type="file" name="rom" accept=".gba,.gb,.gbc,.nes,.sfc,.smc,.md,.gen,.smd" required></label>
+      <label>Title (HOME Menu) <input type="text" name="title" maxlength="40" placeholder="From the file name"></label>
+      <label>Long title <input type="text" name="long_title" maxlength="64" placeholder="Same as the title"></label>
       <label>Publisher <input type="text" name="publisher" maxlength="40"></label>
-      <label>Mode
-        <select name="mode">
-          <option value="vc">Virtual Console (GBA hardware, exact speed)</option>
-          <option value="dual">Dual screen (emulator, touch panel)</option>
+      <label>Plate text: "Released" year
+        <input type="text" name="released" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="From the database"></label>
+      <label>Plate language
+        <select name="plate_lang">{% for l in langs %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select>
+      </label>
+      <label>Engine
+        <select name="engine">
+          <option value="auto">Automatic: Virtual Console look when its template is installed</option>
+          <option value="vcinject">vcinject: Virtual Console look, every console</option>
+          <option value="gba2cia">gba2cia: GBA, GB and GBC; patches and banner sound</option>
         </select>
       </label>
       <label>Save type
@@ -29,12 +38,27 @@
         <select name="rtc">{% for r in rtcs %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select>
       </label>
       <details>
-        <summary>Optional: patch, icon, banner, banner sound</summary>
-        <p class="hint">Game Boy and Game Boy Color games run inside the Goomba Color emulator, so save type and clock are set for you and patches are not supported.</p>
-        <label>ROM-hack patch (.ips .ups .bps) <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
+        <summary>Optional: icon, banner, banner sound, patch</summary>
+        <p class="hint">Game Boy and Game Boy Color games run in the Goomba Color emulator unless an emulator
+          template is installed. Then save type and clock are set for you.</p>
         <label>Icon <input type="file" name="icon" accept="image/*"></label>
         <label>Banner <input type="file" name="banner" accept="image/*"></label>
-        <label>Banner sound (.wav, the first 3 seconds play on the HOME Menu) <input type="file" name="sound" accept=".wav,audio/wav"></label>
+        <label>Banner sound (.wav, the first 3 seconds play on the HOME Menu; gba2cia engine)
+          <input type="file" name="sound" accept=".wav,audio/wav"></label>
+        <label>ROM-hack patch (.ips .ups .bps; gba2cia engine, GBA only)
+          <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
+      </details>
+      <details>
+        <summary>Advanced</summary>
+        <label>Mode (gba2cia)
+          <select name="mode">
+            <option value="vc">Virtual Console (GBA hardware, exact speed)</option>
+            <option value="dual">Dual screen (emulator, touch panel)</option>
+          </select>
+        </label>
+        <label>Title ID (16 hex digits) <input type="text" name="title_id" maxlength="16" placeholder="Derived from the ROM"></label>
+        <label>Product code <input type="text" name="product_code" maxlength="16" placeholder="CTR-N-ABCD"></label>
+        <label class="check"><input type="checkbox" name="online" value="1"> Download box art from the internet (vcinject)</label>
       </details>
       <button type="submit">Build .cia</button>
     </form>

@@ -9,6 +9,19 @@ input checks and a hardened container. See [NOTICE.md](NOTICE.md).
 **Status: early.** GBA, GB and GBC all build end to end in CI. None of it has been tried on a console yet,
 so treat installs and saves as unconfirmed until someone checks.
 
+## Two engines
+
+- **gba2cia** builds GBA games, and Game Boy / Color games through Goomba Color. It needs nothing from you and
+  supports ROM-hack patches and a custom banner sound.
+- **vcinject** gives the Virtual Console look (the rotating 3D console, the "Virtual Console" plate with the
+  title and "Released" year in your language) and builds NES, SNES, Mega Drive and, with the real emulator,
+  Game Boy / Color. GBA works at once; everything else needs templates from files you already own.
+
+Open the **Templates** page and add them once: a banner look (`.cia`, `.cxi` or `banner.bin` from an
+NSUI-made or official Virtual Console title) per console, and for the other consoles an emulator inject
+(NSUI-made ones work). They are kept in the `/data` volume. With **Engine: Automatic**, a build uses vcinject
+as soon as its template for that console exists, and gba2cia otherwise.
+
 ## How each system works
 
 - **GBA:** the ROM is packaged as a Virtual Console title and runs on the GBA hardware inside the 3DS.

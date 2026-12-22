@@ -1,4 +1,5 @@
 import dataclasses
+import pathlib
 import shutil
 import stat
 import sys
@@ -6,7 +7,7 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
-from nsui import runner
+from nsui import runner, vc
 from nsui.web import app
 
 
@@ -53,3 +54,79 @@ def fake_goomba(tmp_path, monkeypatch):
 
     monkeypatch.setattr(goomba, "settings", runner.settings)
     return path
+
+
+@pytest.fixture(autouse=True)
+def isolate_vcinject(tmp_path, monkeypatch):
+    """No test reaches a real vcinject or the real templates folder unless it asks to."""
+    monkeypatch.setattr(
+        vc,
+        "settings",
+        dataclasses.replace(
+            vc.settings, vcinject="/nonexistent/vcinject", vc_data_dir=str(tmp_path / "vcdata")
+        ),
+    )
+
+
+FAKE_VCINJECT = """#!{python}
+import os, pathlib, sys
+a = sys.argv[1:]
+data = pathlib.Path(os.environ["VCINJECT_DATA_DIR"])
+cmd = a[0]
+if cmd == "info":
+    look = "gba, gbc" if (data / "look").exists() else "none (optional: vcinject setup --banner-donor)"
+    snes = "ready" if (data / "snes").exists() else "Super Nintendo (snes9x): not set up (vcinject setup)"
+    print("makerom      /usr/bin/makerom")
+    print("VC look      " + look)
+    print("snes         " + snes)
+    gbc = "ready" if (data / "gbc").exists() else "Game Boy / Color: not set up (vcinject setup)"
+    print("gbc          " + gbc)
+    print("nes          NES: not set up (vcinject setup --forwarder-donor <inject.cia>)")
+elif cmd == "setup":
+    data.mkdir(parents=True, exist_ok=True)
+    if "--banner-donor" in a:
+        (data / "look").write_text(" ".join(a))
+        print("Banner look installed")
+    elif "--forwarder-donor" in a:
+        (data / "snes").write_text("x")
+        print("Forwarder installed")
+    elif "--derive-looks" in a:
+        (data / "look").write_text("derived")
+        print("Derived")
+    else:
+        (data / "templates" / "gba").mkdir(parents=True, exist_ok=True)
+        (data / "templates" / "gba" / "exheader.bin").write_text("t")
+        print("Installed GBA template")
+elif cmd == "build":
+    rom = pathlib.Path(a[1])
+    if rom.suffix == ".nes":
+        print("error: No NES template set up. Add one with vcinject setup", file=sys.stderr)
+        sys.exit(2)
+    if b"FAIL" in rom.read_bytes()[:300]:
+        print("error: bad ROM", file=sys.stderr)
+        sys.exit(2)
+    pathlib.Path(a[a.index("-o") + 1]).write_bytes(b"VCCIA " + " ".join(a[1:]).encode())
+"""
+
+
+@pytest.fixture
+def fake_vcinject(tmp_path, monkeypatch):
+    script = tmp_path / "vcinject"
+    script.write_text(FAKE_VCINJECT.format(python=sys.executable))
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setattr(vc, "settings", dataclasses.replace(vc.settings, vcinject=str(script)))
+    data = pathlib.Path(vc.settings.vc_data_dir)
+    data.mkdir(parents=True, exist_ok=True)
+    return data
+
+
+@pytest.fixture
+def real_vcinject(tmp_path, monkeypatch):
+    path = shutil.which("vcinject")
+    if not path or not shutil.which("makerom"):
+        # vcinject finds makerom/bannertool through VCINJECT_BIN_DIR or PATH
+        import os
+
+        if not (path and os.environ.get("VCINJECT_BIN_DIR")):
+            pytest.skip("vcinject and its tools are not installed")
+    monkeypatch.setattr(vc, "settings", dataclasses.replace(vc.settings, vcinject=path))

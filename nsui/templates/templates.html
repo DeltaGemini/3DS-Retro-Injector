@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NSUI: templates</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <nav><a href="/">Build</a> <a href="/templates">Templates</a></nav>
+    <h1>Templates</h1>
+    <p class="lede">The 3D Virtual Console banners and the emulators for NES, SNES, Mega Drive and Game Boy
+      come from files you already own: an NSUI-made inject, or an official Virtual Console title. Add them
+      once; they are kept in the container's data folder. GBA works without any.</p>
+    {% if message %}<pre class="ok" role="status">{{ message }}</pre>{% endif %}
+    {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
+    <table>
+      <tr><th>Console</th><th>Banner look</th><th>Emulator</th></tr>
+      {% for key, r in ready.items() %}
+      <tr><td>{{ names[key] }}</td><td>{{ "ready" if r.look else "not added" }}</td>
+        <td>{{ "ready" if r.emulator else "not added" }}</td></tr>
+      {% endfor %}
+    </table>
+    <form method="post" action="/templates" enctype="multipart/form-data">
+      <label>What are these files?
+        <select name="kind">
+          {% for k, text in kinds.items() %}<option value="{{ k }}">{{ text }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Console (for banner looks only; otherwise detected)
+        <select name="system">
+          <option value="">(detect)</option>
+          {% for key, name in names.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Files (.cia, .cxi or banner.bin; decrypted) <input type="file" name="files" multiple required></label>
+      <button type="submit">Add</button>
+    </form>
+    <form method="post" action="/templates" enctype="multipart/form-data">
+      <input type="hidden" name="kind" value="derive">
+      <p class="hint">No Game Boy banners yet? Derive them from the GBA one (recoloured shell).</p>
+      <button type="submit">Derive Game Boy looks from the GBA look</button>
+    </form>
+    <details><summary>Raw status</summary>
+      <pre>{% for k, v in rows.items() %}{{ k }}: {{ v }}
+{% endfor %}</pre>
+    </details>
+  </main>
+</body>
+</html>

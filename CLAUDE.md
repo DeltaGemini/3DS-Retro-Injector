@@ -8,11 +8,12 @@ The repo is PUBLIC. Never commit ROMs, .cia files, names, emails, hostnames or I
 ## Map
 - nsui/web.py: routes (/, /build, /healthz) and CSP. templates/index.html, static/style.css (no inline styles).
 - nsui/runner.py: validates input, runs gba2cia with an argument list in a temp dir. All user-facing build errors are BuildError.
+- nsui/vc.py: the vcinject engine (build, templates, readiness parsed from `vcinject info`). nsui/runner.py:_choose_engine routes auto builds: vcinject once its template exists, else gba2cia. Templates live in VCINJECT_DATA_DIR (/data/vcinject).
 - nsui/goomba.py: GB/GBC = Goomba Color (a GBA emulator ROM) + the game, then the normal GBA path. Goomba is downloaded at run time from a pinned commit (SHA-256 checked), never committed. NSUI_GOOMBA_PATH overrides.
 - scripts/make_test_roms.py: made-up header-only test ROMs, used by tests and CI.
 - NSUI_OUTPUT_DIR: also save each .cia there (runner.save_output). deploy/omv/: OpenMediaVault compose + env template.
 - nsui/config.py: env settings. NSUI_GBA2CIA overrides the tool path.
-- Dockerfile: stage 1 builds gba2cia at GBA2CIA_REF; bump that SHA to update, then run the tests.
+- Dockerfile: stage 1 builds gba2cia, stage 2 builds vcinject's wheel plus makerom and bannertool (pinned VCINJECT_REF); stage 3 is the app. Stage 1 builds gba2cia at GBA2CIA_REF; bump that SHA to update, then run the tests.
 
 ## Check your work
     pip install -r requirements-dev.txt
@@ -22,6 +23,7 @@ The repo is PUBLIC. Never commit ROMs, .cia files, names, emails, hostnames or I
 Building gba2cia locally: cargo build --release -p gba2cia in a checkout of the upstream repo (~40 s).
 
 ## Limits to remember
+- The 3D banners and the non-GBA emulators come from the owner's own files (Templates page); none can be tested here. Tests use a fake vcinject (tests/conftest.py) plus one real GBA build.
 - Nobody here can test on a real 3DS. Say which results are unverified; the owner confirms installs and saves.
 - GB/GBC goes through Goomba (forced SRAM 32 KB save, no RTC). Unverified on hardware: whether Goomba lists the game and keeps saves on the console. Prior art: petter1/vcinject (needs templates dumped from real games).
 

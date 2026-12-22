@@ -10,6 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from nsui import vc
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -29,10 +30,28 @@ class Options:
     mode: str = "vc"
     save: str = "auto"
     rtc: str = "auto"
+    # Only used by the vcinject engine:
+    engine: str = "auto"
+    long_title: str = ""
+    released: str = ""
+    plate_lang: str = "en"
+    title_id: str = ""
+    product_code: str = ""
+    online: bool = False
 
     def validate(self) -> None:
         if self.mode not in MODES or self.save not in SAVES or self.rtc not in RTCS:
             raise BuildError("Unknown mode, save type or clock setting.")
+        if self.engine not in ("auto", "gba2cia", "vcinject") or self.plate_lang not in vc.PLATE_LANGS:
+            raise BuildError("Unknown engine or plate language.")
+        if self.released and not re.fullmatch(r"\d{4}", self.released):
+            raise BuildError("The release year must be four digits.")
+        if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
+            raise BuildError("The title ID must be 16 hex digits.")
+        if self.product_code and not re.fullmatch(r"[A-Za-z0-9-]{1,16}", self.product_code):
+            raise BuildError("The product code may only use letters, digits and dashes.")
+        if len(self.long_title) > 64 or any(ord(c) < 32 for c in self.long_title):
+            raise BuildError("The long title must be 64 characters or fewer, on one line.")
         for name, text in (("Title", self.title), ("Publisher", self.publisher)):
             if len(text) > 40 or any(ord(c) < 32 for c in text):
                 raise BuildError(f"{name} must be 40 characters or fewer, on one line.")
@@ -47,6 +66,57 @@ class Upload:
 def safe_stem(name: str) -> str:
     stem = re.sub(r"[^A-Za-z0-9._ ()\[\]-]+", "_", Path(name).stem).strip(" ._")
     return stem[:60] or "game"
+
+
+def _choose_engine(system: str, opts: Options, patch: Upload | None, sound: Upload | None) -> str:
+    """gba2cia (GBA, plus GB/GBC through Goomba) or vcinject (Virtual Console look, every console)."""
+    if opts.engine == "gba2cia":
+        if system not in ("gba", "gb", "gbc"):
+            raise BuildError("The gba2cia engine only builds GBA, GB and GBC games.")
+        return "gba2cia"
+    if opts.engine == "vcinject":
+        return "vcinject"
+    if system in ("nes", "snes", "gen"):
+        return "vcinject"
+    if patch is not None or sound is not None:
+        return "gba2cia"  # patches and custom banner sound are gba2cia features
+    if system == "gba":
+        return "vcinject" if vc.has_look() else "gba2cia"
+    return "vcinject" if vc.system_ready(system) else "gba2cia"
+
+
+def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner, sound):
+    if patch is not None or sound is not None:
+        raise BuildError("Patches and a custom banner sound need the gba2cia engine. Set Engine to gba2cia.")
+    if not rom.data or len(rom.data) > settings.max_rom_bytes:
+        raise BuildError("The ROM is empty or larger than 32 MiB.")
+    for up, allowed, what in ((icon, IMAGE_SUFFIXES, "The icon"), (banner, IMAGE_SUFFIXES, "The banner")):
+        if up is not None:
+            if not up.data or len(up.data) > settings.max_aux_bytes:
+                raise BuildError(f"{what} is empty or larger than 8 MiB.")
+            _check_suffix(up, allowed, what)
+    vc_opts = vc.VcOptions(
+        title=opts.title or stem[:40],
+        long_title=opts.long_title,
+        publisher=opts.publisher,
+        released=opts.released,
+        plate_lang=opts.plate_lang,
+        title_id=opts.title_id,
+        product_code=opts.product_code,
+        save=opts.save,
+        rtc=opts.rtc,
+        online=opts.online,
+    )
+    try:
+        cia, log = vc.build(system, rom.data, suffix, vc_opts, icon, banner)
+    except BuildError as exc:
+        if "template set up" in str(exc) or "not set up" in str(exc):
+            raise BuildError(
+                f"{vc.SYSTEM_NAMES[system]} needs an emulator template from your own files. "
+                f"Add one on the Templates page.\n\n{exc}"
+            ) from exc
+        raise
+    return stem, cia, log
 
 
 def _wrap_game_boy(rom: Upload, opts: Options, stem: str, patch: Upload | None):
@@ -77,7 +147,13 @@ def build_cia(
     """Return (stem, cia bytes, tool log). Raises BuildError for bad input or a failed build."""
     opts.validate()
     stem = safe_stem(rom.name)
-    if Path(rom.name).suffix.lower() in GB_SUFFIXES:
+    suffix = Path(rom.name).suffix.lower()
+    system = vc.SYSTEM_BY_SUFFIX.get(suffix)
+    if system is None:
+        raise BuildError("The ROM must be .gba, .gb, .gbc, .nes, .sfc, .smc, .md, .gen or .smd.")
+    if _choose_engine(system, opts, patch, sound) == "vcinject":
+        return _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner, sound)
+    if suffix in GB_SUFFIXES:
         rom, opts = _wrap_game_boy(rom, opts, stem, patch)
     _check_suffix(rom, {".gba"}, "The ROM (.gba, .gb or .gbc)")
     if not rom.data or len(rom.data) > settings.max_rom_bytes:

@@ -42,4 +42,8 @@ jobs:
             test "$(stat -c %s "$f.cia")" -gt 100000
             ls -l "$f.cia"
           done
+          curl -fsS -F rom=@roms/test.gba -F engine=vcinject -F released=2004 -o vc.cia http://127.0.0.1:8080/build
+          test "$(stat -c %s vc.cia)" -gt 100000
+          ls -l vc.cia
+          curl -fsS http://127.0.0.1:8080/templates | grep -q 'Game Boy Advance'
           docker rm -f nsui

@@ -14,6 +14,9 @@ services:
     volumes:
       # Every build is also saved here (a rebuild of the same game replaces its file).
       - ${LIBRARY_DIR:?Set LIBRARY_DIR}/roms/3ds/vc-injectors:/output
+      # Templates you add on the Templates page, and vcinject's downloaded GBA base. Create the folder
+      # first, owned by PUID:PGID, or the container cannot write to it.
+      - ${NSUI_DATA_DIR:-${LIBRARY_DIR}/nsui}:/data
       # Optional, for a server with no internet access: your own copy of goomba.gba
       # (Game Boy / Game Boy Color support), then uncomment NSUI_GOOMBA_PATH below.
       # - ${GOOMBA_FILE}:/goomba/goomba.gba:ro

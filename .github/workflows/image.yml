@@ -68,4 +68,6 @@ jobs:
             curl -fsS -F rom=@roms/$f -o "$f.cia" http://127.0.0.1:8080/build
             test "$(stat -c %s "$f.cia")" -gt 100000
           done
+          curl -fsS -F rom=@roms/test.gba -F engine=vcinject -o vc.cia http://127.0.0.1:8080/build
+          test "$(stat -c %s vc.cia)" -gt 100000
           docker rm -f nsui-arm

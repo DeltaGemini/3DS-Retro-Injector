@@ -28,7 +28,7 @@ def test_filename_cannot_escape(client, fake_tool):
 
 
 def test_wrong_extension_is_refused(client, fake_tool):
-    assert "must be one of" in post(client, name="game.zip").text
+    assert "The ROM must be" in post(client, name="game.zip").text
 
 
 def test_unknown_option_is_refused(client, fake_tool):
