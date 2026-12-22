@@ -25,6 +25,9 @@ Building gba2cia locally: cargo build --release -p gba2cia in a checkout of the 
 - Nobody here can test on a real 3DS. Say which results are unverified; the owner confirms installs and saves.
 - GB/GBC goes through Goomba (forced SRAM 32 KB save, no RTC). Unverified on hardware: whether Goomba lists the game and keeps saves on the console. Prior art: petter1/vcinject (needs templates dumped from real games).
 
+## Workflow
+- Standing instruction from the owner: merge to main when the work is ready (CI green). main is protected by nothing but CI, so check it first.
+
 ## Releases
 - Bump version in pyproject.toml AND nsui/__init__.py, merge, then tag vX.Y.Z on main.
 - Cloud sessions can't create tags/releases. Give the owner the tag name. No release-notes files; the PR is the record.

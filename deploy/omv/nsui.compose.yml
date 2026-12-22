@@ -3,7 +3,7 @@
 # (template: nsui.env.example). No personal values live in this file.
 services:
   nsui:
-    # :latest appears once the branch is merged to main. Until then use the branch tag.
+    # latest follows main. Pin a version with NSUI_TAG (for example sha-abc1234 or v0.1.0).
     image: ghcr.io/deltagemini/nsui:${NSUI_TAG:-latest}
     container_name: nsui
     restart: unless-stopped
