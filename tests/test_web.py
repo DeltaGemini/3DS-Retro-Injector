@@ -1,5 +1,8 @@
+import pytest
 from conftest import FAKE_GOOMBA
 from make_test_roms import synthetic_gb, synthetic_rom
+
+from nsui import runner
 
 
 def post(client, rom=None, name="game.gba", **data):
@@ -169,22 +172,56 @@ def _wav(seconds: float = 1.0) -> bytes:
     return buf.getvalue()
 
 
-def test_banner_sound_is_passed_on(client, fake_tool):
-    files = {
-        "rom": ("g.gba", synthetic_rom(), "application/octet-stream"),
-        "sound": ("jingle.wav", _wav(), "audio/wav"),
-    }
-    r = client.post("/build", files=files, data={})
-    assert r.status_code == 200 and b"--banner-sound" in r.content
+def _built(monkeypatch):
+    """Builds return a small real title, so the banner look and fixer have something to work on."""
+    import cia_factory as f
+
+    title = f.cia(
+        [f.ncch(f.cbmd({}, common=f.cgfx([("AGB_Mat0", "RGB565", 8, 8, 1, [(128,) * 3 + (255,)] * 64)])))]
+    )
+    monkeypatch.setattr(runner, "_build_cia", lambda *a, **k: ("game", title, "built"))
+    return title
 
 
-def test_banner_sound_must_be_wav(client, fake_tool):
-    files = {
-        "rom": ("g.gba", synthetic_rom(), "application/octet-stream"),
-        "sound": ("jingle.mp3", b"x" * 100, "audio/mpeg"),
-    }
-    r = client.post("/build", files=files, data={})
-    assert r.status_code == 400 and "banner sound must be one of" in r.text
+def test_banner_sound_goes_into_the_banner_with_any_engine(client, monkeypatch):
+    from nsui import cbmd, cia
+
+    _built(monkeypatch)
+    files = {"rom": ("g.nes", b"NES\x1a" + bytes(40000), "application/octet-stream"),
+             "sound": ("jingle.wav", _wav(4.0), "audio/wav")}  # fmt: skip
+    r = client.post("/build", files=files, data={"sound_start": "0.5"})
+    assert r.status_code == 200
+    assert cbmd.parse(cia.read_banner(r.content)).cwav[:4] == b"CWAV"
+
+
+def test_colours_apply_only_when_ticked(client, monkeypatch):
+    from nsui import cbmd, cia
+
+    title = _built(monkeypatch)
+    rom = ("g.gba", synthetic_rom(), "application/octet-stream")
+    r = client.post("/build", files={"rom": rom}, data={"frame_colour": "#ff0000"})
+    assert r.status_code == 200 and r.content == title
+    r = client.post("/build", files={"rom": rom}, data={"frame_colour": "#ff0000", "use_frame_colour": "1"})
+    assert (
+        r.status_code == 200
+        and cbmd.parse(cia.read_banner(r.content)).common != cbmd.parse(cia.read_banner(title)).common
+    )
+
+
+@pytest.mark.parametrize(
+    "files, data, message",
+    [
+        ({"sound": ("jingle.aiff", b"x" * 100, "audio/aiff")}, {}, "banner sound must be one of"),
+        ({"sound": ("jingle.wav", b"x" * 100, "audio/wav")}, {}, "not a WAV file"),
+        ({}, {"sound_start": "3"}, "needs a banner sound"),
+        ({}, {"sound_start": "soon"}, "number of seconds"),
+        ({}, {"frame_colour": "red", "use_frame_colour": "1"}, "#rrggbb"),
+    ],
+)
+def test_bad_look_settings_are_refused_before_building(client, fake_tool, files, data, message):
+    files = {"rom": ("g.gba", synthetic_rom(), "application/octet-stream"), **files}
+    r = client.post("/build", files=files, data=data)
+    assert r.status_code == 400 and message in r.text
 
 
 def test_real_tool_accepts_banner_sound(client, real_tool):
@@ -260,3 +297,81 @@ def test_settings_accept_new_and_old_names(monkeypatch):
 def test_pages_carry_the_new_name(client):
     for path in ("/", "/fix"):
         assert "3DS Retro Injector" in client.get(path).text
+
+
+# --- results page: download button and FBI Remote Install QR code -------------------------------
+
+
+@pytest.fixture
+def kept(tmp_path, monkeypatch):
+    """Builds kept in a temporary output folder; returns that folder."""
+    import dataclasses
+
+    from nsui import builds
+
+    out = tmp_path / "out"
+    for module in (runner, builds):
+        monkeypatch.setattr(module, "settings", dataclasses.replace(module.settings, output_dir=str(out)))
+    return out
+
+
+HTML = {"accept": "text/html,application/xhtml+xml"}
+
+
+def test_browsers_get_a_page_with_download_and_qr(client, fake_tool, kept):
+    rom = ("Some Game (USA).gba", synthetic_rom(), "application/octet-stream")
+    r = client.post("/build", files={"rom": rom}, headers=HTML)
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert "Saved to the output folder as <strong>Some Game (USA).cia" in r.text
+    assert 'href="/builds/Some%20Game%20%28USA%29.cia"' in r.text
+    assert "http://testserver/builds/Some%20Game%20%28USA%29.cia" in r.text
+    file = client.get("/builds/Some Game (USA).cia")
+    assert file.status_code == 200 and file.content == (kept / "Some Game (USA).cia").read_bytes()
+    assert file.headers["content-length"] == str(len(file.content))
+    qr = client.get("/qr/Some Game (USA).cia")
+    assert qr.status_code == 200 and qr.headers["content-type"] == "image/svg+xml" and b"<svg" in qr.content
+
+
+def test_qr_uses_the_public_url_when_set(client, fake_tool, kept, monkeypatch):
+    import dataclasses
+
+    from nsui import builds
+
+    monkeypatch.setattr(
+        builds, "settings", dataclasses.replace(builds.settings, public_url="http://192.0.2.7:8080/")
+    )
+    r = client.post("/build", files={"rom": ("g.gba", synthetic_rom(), "x")}, headers=HTML)
+    assert "http://192.0.2.7:8080/builds/g.cia" in r.text
+
+
+def test_without_an_output_folder_recent_builds_are_kept_in_the_data_volume(
+    client, fake_tool, tmp_path, monkeypatch
+):
+    import dataclasses
+
+    from nsui import builds
+
+    monkeypatch.setattr(
+        builds, "settings", dataclasses.replace(builds.settings, output_dir="", data_dir=str(tmp_path))
+    )
+    for i in range(builds.KEEP + 2):
+        r = client.post("/build", files={"rom": (f"g{i}.gba", synthetic_rom(), "x")}, headers=HTML)
+        assert "kept here for a while" in r.text
+    assert len(list((tmp_path / "builds").glob("*.cia"))) == builds.KEEP
+    assert client.get(f"/builds/g{builds.KEEP + 1}.cia").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "name", ["../secret.cia", ".hidden.cia", "notes.txt", "x" * 90 + ".cia", "missing.cia"]
+)
+def test_only_kept_builds_can_be_downloaded(client, kept, name):
+    kept.mkdir()
+    (kept / ".hidden.cia").write_bytes(b"x")
+    (kept / "notes.txt").write_bytes(b"x")
+    assert client.get(f"/builds/{name}").status_code == 404
+    assert client.get(f"/qr/{name}").status_code == 404
+
+
+def test_scripts_still_get_the_file(client, fake_tool, kept):
+    r = client.post("/build", files={"rom": ("g.gba", synthetic_rom(), "x")})
+    assert r.headers["content-type"] == "application/octet-stream" and r.headers["x-saved-as"] == "g.cia"

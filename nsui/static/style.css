@@ -15,3 +15,9 @@ nav { display: flex; gap: 1rem; margin-bottom: 1rem; }
 .check { display: flex; gap: .5rem; align-items: center; font-weight: 400; }
 table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
 th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #8884; }
+a.button { display: inline-block; padding: .6rem 1.2rem; border: 1px solid currentColor; border-radius: .4rem;
+  font-weight: 700; text-decoration: none; }
+img.qr { display: block; background: #fff; padding: .5rem; border-radius: .4rem; image-rendering: pixelated; }
+fieldset { border: 1px solid #8884; border-radius: .4rem; padding: .5rem .75rem; display: grid; gap: .5rem; }
+input[type="color"] { padding: 0; width: 3rem; height: 2rem; vertical-align: middle; }
+main pre { white-space: pre-wrap; }

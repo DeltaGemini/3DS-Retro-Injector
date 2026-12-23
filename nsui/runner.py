@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import banner_fix, vc
+from nsui import banner_fix, banner_look, bcwav, vc
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -20,6 +20,7 @@ SAVES = ("auto", "none", "eeprom4k", "eeprom64k", "sram", "flash512k", "flash1m"
 RTCS = ("auto", "on", "off")
 PATCH_SUFFIXES = {".ips", ".ups", ".bps"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
+SOUND_SUFFIXES = {".wav", ".mp3", ".ogg", ".flac"}  # all but .wav are converted with sox
 GB_SUFFIXES = {".gb", ".gbc"}
 
 
@@ -38,6 +39,10 @@ class Options:
     title_id: str = ""
     product_code: str = ""
     online: bool = False
+    # Banner look, applied after any engine (banner_look):
+    frame_colour: str = ""
+    cart_colour: str = ""
+    sound_start: str = ""
 
     def validate(self) -> None:
         if self.mode not in MODES or self.save not in SAVES or self.rtc not in RTCS:
@@ -52,6 +57,13 @@ class Options:
             raise BuildError("The product code may only use letters, digits and dashes.")
         if len(self.long_title) > 64 or any(ord(c) < 32 for c in self.long_title):
             raise BuildError("The long title must be 64 characters or fewer, on one line.")
+        try:
+            banner_look.parse_colour(self.frame_colour)
+            banner_look.parse_colour(self.cart_colour)
+        except banner_look.LookError as exc:
+            raise BuildError(str(exc)) from exc
+        if self.sound_start and not re.fullmatch(r"\d{1,4}(\.\d{1,3})?", self.sound_start):
+            raise BuildError("The sound start time must be a number of seconds, such as 12 or 12.5.")
         for name, text in (("Title", self.title), ("Publisher", self.publisher)):
             if len(text) > 40 or any(ord(c) < 32 for c in text):
                 raise BuildError(f"{name} must be 40 characters or fewer, on one line.")
@@ -68,7 +80,7 @@ def safe_stem(name: str) -> str:
     return stem[:60] or "game"
 
 
-def _choose_engine(system: str, opts: Options, patch: Upload | None, sound: Upload | None) -> str:
+def _choose_engine(system: str, opts: Options, patch: Upload | None) -> str:
     """gba2cia (GBA, plus GB/GBC through Goomba) or vcinject (Virtual Console look, every console)."""
     if opts.engine == "gba2cia":
         if system not in ("gba", "gb", "gbc"):
@@ -78,16 +90,16 @@ def _choose_engine(system: str, opts: Options, patch: Upload | None, sound: Uplo
         return "vcinject"
     if system in ("nes", "snes", "gen"):
         return "vcinject"
-    if patch is not None or sound is not None:
-        return "gba2cia"  # patches and custom banner sound are gba2cia features
+    if patch is not None:
+        return "gba2cia"  # patches are a gba2cia feature
     if system == "gba":
         return "vcinject" if vc.has_look() else "gba2cia"
     return "vcinject" if vc.system_ready(system) else "gba2cia"
 
 
-def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner, sound):
-    if patch is not None or sound is not None:
-        raise BuildError("Patches and a custom banner sound need the gba2cia engine. Set Engine to gba2cia.")
+def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
+    if patch is not None:
+        raise BuildError("Patches need the gba2cia engine. Set Engine to gba2cia.")
     if not rom.data or len(rom.data) > settings.max_rom_bytes:
         raise BuildError("The ROM is empty or larger than 32 MiB.")
     for up, allowed, what in ((icon, IMAGE_SUFFIXES, "The icon"), (banner, IMAGE_SUFFIXES, "The banner")):
@@ -146,11 +158,35 @@ def build_cia(
 ):
     """Return (stem, cia bytes, tool log). Raises BuildError for bad input or a failed build.
 
-    Every build, whichever engine made it, then goes through the banner fixer (see banner_fix).
+    Every build, whichever engine made it, then gets the banner look asked for (colours and sound, see
+    banner_look) and goes through the banner fixer (see banner_fix).
     """
-    stem, cia, log = _build_cia(rom, opts, patch, icon, banner, sound)
+    opts.validate()
+    look = _look(opts, sound)
+    system = vc.SYSTEM_BY_SUFFIX.get(Path(rom.name).suffix.lower(), "")
+    stem, cia, log = _build_cia(rom, opts, patch, icon, banner)
+    cia, look_note = banner_look.apply_to_built_cia(cia, system, look)
     cia, note = banner_fix.fix_built_cia(cia)
-    return stem, cia, f"{log}\n{note}".strip()
+    return stem, cia, "\n".join(x for x in (log, look_note, note) if x)
+
+
+def _look(opts: Options, sound: Upload | None) -> banner_look.Look:
+    """The banner look asked for. The sound is converted now, so a bad sound fails before the build."""
+    look = banner_look.Look(
+        banner_look.parse_colour(opts.frame_colour), banner_look.parse_colour(opts.cart_colour)
+    )
+    if sound is not None:
+        if not sound.data or len(sound.data) > settings.max_aux_bytes:
+            raise BuildError("The banner sound is empty or larger than 8 MiB.")
+        _check_suffix(sound, SOUND_SUFFIXES, "The banner sound")
+        try:
+            converted = banner_look.sound_from_upload(sound.data, sound.name, float(opts.sound_start or 0))
+        except bcwav.SoundError as exc:
+            raise BuildError(str(exc)) from exc
+        look.sound, look.sound_note = converted.sound, converted.sound_note
+    elif opts.sound_start:
+        raise BuildError("A sound start time needs a banner sound.")
+    return look
 
 
 def _build_cia(
@@ -159,16 +195,14 @@ def _build_cia(
     patch: Upload | None,
     icon: Upload | None,
     banner: Upload | None,
-    sound: Upload | None = None,
 ):
-    opts.validate()
     stem = safe_stem(rom.name)
     suffix = Path(rom.name).suffix.lower()
     system = vc.SYSTEM_BY_SUFFIX.get(suffix)
     if system is None:
         raise BuildError("The ROM must be .gba, .gb, .gbc, .nes, .sfc, .smc, .md, .gen or .smd.")
-    if _choose_engine(system, opts, patch, sound) == "vcinject":
-        return _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner, sound)
+    if _choose_engine(system, opts, patch) == "vcinject":
+        return _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner)
     if suffix in GB_SUFFIXES:
         rom, opts = _wrap_game_boy(rom, opts, stem, patch)
     _check_suffix(rom, {".gba"}, "The ROM (.gba, .gb or .gbc)")
@@ -187,7 +221,6 @@ def _build_cia(
             ("--patch", patch, PATCH_SUFFIXES, "A patch"),
             ("--icon", icon, IMAGE_SUFFIXES, "The icon"),
             ("--banner", banner, IMAGE_SUFFIXES, "The banner"),
-            ("--banner-sound", sound, {".wav"}, "The banner sound"),
         ):
             if up is None:
                 continue

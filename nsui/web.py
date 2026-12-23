@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from nsui import __version__, banner_fix, vc
+from nsui import __version__, banner_fix, builds, vc
 from nsui.cia import CiaError
 from nsui.config import settings
 from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_stem, save_output
@@ -42,6 +43,7 @@ def _form_context(error: str | None = None) -> dict:
         "saves": SAVES,
         "rtcs": RTCS,
         "langs": vc.PLATE_LANGS,
+        "sox": shutil.which("sox") is not None,
         "error": error,
     }
 
@@ -118,6 +120,11 @@ async def build(
     title_id: str = Form(""),
     product_code: str = Form(""),
     online: str = Form(""),
+    frame_colour: str = Form(""),
+    use_frame_colour: str = Form(""),
+    cart_colour: str = Form(""),
+    use_cart_colour: str = Form(""),
+    sound_start: str = Form(""),
 ):
     from starlette.concurrency import run_in_threadpool
 
@@ -125,7 +132,7 @@ async def build(
         rom_up = await _read(rom)
         if rom_up is None:
             raise BuildError("Choose a .gba ROM.")
-        stem, cia, _log = await run_in_threadpool(
+        stem, cia, log = await run_in_threadpool(
             build_cia,
             rom_up,
             Options(
@@ -141,6 +148,10 @@ async def build(
                 title_id=title_id.strip(),
                 product_code=product_code.strip(),
                 online=bool(online),
+                # a colour picker always sends a colour; the tick box says whether to use it
+                frame_colour=frame_colour.strip() if use_frame_colour else "",
+                cart_colour=cart_colour.strip() if use_cart_colour else "",
+                sound_start=sound_start.strip(),
             ),
             await _read(patch),
             await _read(icon),
@@ -150,10 +161,44 @@ async def build(
         saved = await run_in_threadpool(save_output, stem, cia)
     except BuildError as exc:
         return templates.TemplateResponse(request, "index.html", _form_context(str(exc)), status_code=400)
-    headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
-    if saved:
-        headers["X-Saved-As"] = saved
-    return Response(cia, media_type="application/octet-stream", headers=headers)
+    if "text/html" not in request.headers.get("accept", ""):  # scripts and curl get the file itself
+        headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
+        if saved:
+            headers["X-Saved-As"] = saved
+        return Response(cia, media_type="application/octet-stream", headers=headers)
+    # Browsers get a page with a Download button and a QR code for FBI's Remote Install.
+    name = saved or await run_in_threadpool(builds.keep, stem, cia)
+    if name is None:  # nowhere to keep it: hand the file over straight away
+        headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
+        return Response(cia, media_type="application/octet-stream", headers=headers)
+    return templates.TemplateResponse(
+        request,
+        "result.html",
+        {
+            "name": name,
+            "saved": saved,
+            "size_mib": f"{len(cia) / (1024 * 1024):.1f}",
+            "install_url": builds.url(str(request.base_url), name),
+            "log": log,
+        },
+    )
+
+
+@app.get("/builds/{name}")
+def download(name: str):
+    path = builds.find(name)
+    if path is None:
+        raise HTTPException(404, "No such build.")
+    return FileResponse(path, media_type="application/octet-stream", filename=name)
+
+
+@app.get("/qr/{name}")
+def qr(request: Request, name: str):
+    """The FBI Remote Install QR code for a kept build."""
+    if builds.find(name) is None:
+        raise HTTPException(404, "No such build.")
+    svg = builds.qr_svg(builds.url(str(request.base_url), name))
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/fix", response_class=HTMLResponse)

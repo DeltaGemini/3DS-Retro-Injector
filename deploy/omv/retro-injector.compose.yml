@@ -22,6 +22,8 @@ services:
       # - ${GOOMBA_FILE}:/goomba/goomba.gba:ro
     environment:
       - RETRO_OUTPUT_DIR=/output
+      # Address the 3DS uses to download builds (FBI Remote Install QR code); empty = the browser's.
+      - RETRO_PUBLIC_URL=${RETRO_PUBLIC_URL:-}
       # - RETRO_GOOMBA_PATH=/goomba/goomba.gba
     read_only: true
     tmpfs:

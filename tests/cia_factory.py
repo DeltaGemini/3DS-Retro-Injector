@@ -8,7 +8,7 @@ from __future__ import annotations
 import hashlib
 import struct
 
-from nsui import lz11
+from nsui import lz11, texture
 from nsui.banner_fix import LOCALES
 
 MEDIA = 0x200
@@ -37,6 +37,70 @@ def material_model(tag: str) -> bytes:
 
 def texture_model() -> bytes:
     return b"CGFX" + bytes(0x40) + b"COMMON2\0TXOB\0" + bytes(1024)
+
+
+FORMAT_IDS = {name: n for n, name in texture.FORMATS.items()}
+
+
+def cgfx(textures: list[tuple] = (), materials: dict[str, tuple[int, int, int]] | None = None) -> bytes:
+    """A small CGFX with real texture and material objects, laid out where the reader looks.
+
+    textures: (name, format, width, height, levels, pixels) with pixels for the first level, row-major.
+    Materials sit in their own DICT, as they do inside a model."""
+    out = bytearray(0x14 + 0x88)
+    out[:4] = b"CGFX"
+    struct.pack_into("<HHIII", out, 4, 0xFEFF, 0x14, 0x05000000, 0, 1)
+    out[0x14:0x18] = b"DATA"
+    fixups: list[tuple[int, int]] = []  # (field, target): relative offsets written at the end
+    strings: list[tuple[int, str]] = []  # (field, text)
+
+    def dict_(entries: list[tuple[str, int]]) -> int:
+        at = len(out)
+        out.extend(bytes(0x1C + 0x10 * len(entries)))
+        out[at : at + 4] = b"DICT"
+        struct.pack_into("<II", out, at + 4, 0x1C + 0x10 * len(entries), len(entries))
+        for i, (name, target) in enumerate(entries):
+            node = at + 0x1C + 0x10 * i
+            strings.append((node + 8, name))
+            fixups.append((node + 12, target))
+        return at
+
+    tex_objs = []
+    for name, fmt, w, h, levels, px in textures:
+        at = len(out)
+        out.extend(bytes(0x5C))
+        out[at : at + 8] = struct.pack("<I4s", 0x20000011, b"TXOB")
+        strings.append((at + 0x0C, name))
+        struct.pack_into("<II", out, at + 0x18, h, w)
+        struct.pack_into("<I", out, at + 0x28, levels)
+        struct.pack_into("<I", out, at + 0x34, FORMAT_IDS[fmt])
+        data = texture.encode_with_mipmaps(px, fmt, w, h, levels)
+        struct.pack_into("<I", out, at + 0x44, len(data))
+        tex_objs.append((name, at, data))
+    mat_objs = []
+    for name, rgb in (materials or {}).items():
+        at = len(out)
+        out.extend(bytes(0x100))
+        out[at : at + 8] = struct.pack("<I4s", 0x08000000, b"MTOB")
+        strings.append((at + 0x0C, name))
+        out[at + 0xD4 + 8 : at + 0xD8 + 8] = bytes((*rgb, 255))
+        mat_objs.append((name, at))
+    if tex_objs:
+        struct.pack_into("<I", out, 0x14 + 8 + 8, len(tex_objs))
+        fixups.append((0x14 + 12 + 8, dict_([(n, at) for n, at, _ in tex_objs])))
+    if mat_objs:
+        dict_(mat_objs)
+    for name, at, data in tex_objs:
+        out.extend(bytes(-len(out) % 0x80))
+        fixups.append((at + 0x48, len(out)))
+        out.extend(data)
+    for field_at, text in strings:
+        fixups.append((field_at, len(out)))
+        out.extend(text.encode() + b"\0")
+    for field_at, target in fixups:
+        struct.pack_into("<i", out, field_at, target - field_at)
+    struct.pack_into("<I", out, 0x0C, len(out))
+    return bytes(out)
 
 
 def cbmd(regions: dict[int, bytes], common: bytes | None = None, cwav: bytes = b"CWAV" + bytes(60)) -> bytes:

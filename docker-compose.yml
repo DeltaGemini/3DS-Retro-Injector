@@ -1,5 +1,5 @@
-# 3DS Retro Injector on the home server. ROMs are processed in a temporary folder and the .cia is returned to
-# the browser. Only your templates are kept (the nsui-data volume).
+# 3DS Retro Injector on the home server. ROMs are processed in a temporary folder. Your templates and the
+# last 10 builds (for the Download button and the FBI QR code) are kept in the nsui-data volume.
 services:
   retro-injector:
     build: .
@@ -13,6 +13,9 @@ services:
     volumes:
       # Templates you add on the Templates page, and vcinject's downloaded GBA base.
       - nsui-data:/data  # name kept from before the rename, so existing templates stay
+    environment:
+      # Address the 3DS uses to download builds (FBI Remote Install QR code); empty = the browser's.
+      - RETRO_PUBLIC_URL=${RETRO_PUBLIC_URL:-}
     read_only: true
     tmpfs:
       - /tmp:size=256m

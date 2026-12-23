@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3DS Retro Injector: {{ name }} is ready</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <nav><strong>3DS Retro Injector</strong> <a href="/">Build</a> <a href="/templates">Templates</a> <a href="/fix">Fix a banner</a></nav>
+    <h1>{{ name }} is ready</h1>
+    {% if saved %}<p class="lede">Saved to the output folder as <strong>{{ saved }}</strong> ({{ size_mib }} MiB).</p>
+    {% else %}<p class="lede">Built ({{ size_mib }} MiB). No output folder is set, so it is kept here for a while.</p>{% endif %}
+    <p><a class="button" href="/builds/{{ name | urlencode }}" download>Download .cia</a></p>
+    <h2>Install over Wi-Fi with FBI</h2>
+    <p>In FBI on the 3DS, choose <strong>Remote Install</strong>, then <strong>Scan QR Code</strong>, and
+      point the camera at this code. The 3DS must be on the same network as this server.</p>
+    <img class="qr" src="/qr/{{ name | urlencode }}" width="246" height="246" alt="QR code for FBI Remote Install">
+    <p class="hint">The code holds <code>{{ install_url }}</code>. If the 3DS can't reach it (for example a
+      name the 3DS can't look up), set <code>RETRO_PUBLIC_URL</code> to the server's address, such as
+      <code>http://192.0.2.20:8080</code>.</p>
+    {% if log %}<details><summary>Build log</summary><pre>{{ log }}</pre></details>{% endif %}
+    <p><a href="/">Build another</a></p>
+  </main>
+</body>
+</html>

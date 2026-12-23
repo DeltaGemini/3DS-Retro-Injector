@@ -13,7 +13,7 @@ so treat installs and saves as unconfirmed until someone checks.
 ## Two engines
 
 - **gba2cia** builds GBA games, and Game Boy / Color games through Goomba Color. It needs nothing from you and
-  supports ROM-hack patches and a custom banner sound.
+  supports ROM-hack patches.
 - **vcinject** gives the Virtual Console look (the rotating 3D console, the "Virtual Console" plate with the
   title and "Released" year in your language) and builds NES, SNES, Mega Drive and, with the real emulator,
   Game Boy / Color. GBA works at once; everything else needs templates from files you already own.
@@ -42,6 +42,22 @@ upload the `.cia` (decrypted) and install the file you get back over the old one
 This is unconfirmed on a console so far: check the plate with the console set to a non-US language.
 `RETRO_MAX_CIA_MB` (default 256) limits the upload size.
 
+## Banner look: colours and sound
+
+These work with either engine, on the finished banner.
+
+- **3D banner colours** (under *Optional*): a console / frame colour and a cartridge colour. They recolour
+  the 3D shell of the banner template you installed: the Game Boy Advance console and the cartridge in it
+  (3D GBA banners), the cartridge of Game Boy / Color banners, the frame of the other Virtual Console
+  banners and the ring round the game picture. The colour is blended over the template's own shading, so
+  edges and pressed-in logos stay. The plain banner gba2cia makes has no 3D shell, so colours do nothing
+  there; the build log says when a colour had nothing to apply to.
+- **Banner sound:** `.wav` (and `.mp3`, `.ogg`, `.flac` in the Docker image, through sox) with a start time.
+  The HOME Menu plays 3 seconds, so 3 seconds from the start time are kept, in stereo at up to 48 kHz,
+  faded out at the end.
+
+Not yet checked on a console: look at the banner and listen to it on the HOME Menu after installing.
+
 ## Run it
 
     cp .env.example .env      # set RETRO_BIND_ADDRESS to the server's home-network address
@@ -50,18 +66,28 @@ This is unconfirmed on a console so far: check the plate with the console set to
 Then open `http://<server>:8080`. The first build compiles gba2cia (a few minutes). Nothing is stored:
 ROMs are handled in memory and a temporary folder.
 
+## After a build
+
+The browser shows a page with a **Download .cia** button and a QR code for FBI: on the 3DS, open FBI,
+choose **Remote Install**, then **Scan QR Code**, and it downloads and installs the title from this server
+over your network. The code holds the address you opened the app with; if the 3DS can't use it (a name it
+can't look up, or a reverse proxy), set `RETRO_PUBLIC_URL` to the server's address as the 3DS should
+reach it, such as `http://192.0.2.20:8080`. Scripts posting to `/build` without asking for HTML still
+get the `.cia` straight back.
+
 ## Saving builds to a folder
 
 Set `RETRO_OUTPUT_DIR` (the OMV compose file sets it to `/output`) and every build is also written there as
 `<game>.cia`; rebuilding the same game replaces its file. The container's user needs write access, so the
-OMV file runs it as `PUID`/`PGID`. Without it, builds are only returned as a browser download.
+OMV file runs it as `PUID`/`PGID`. Without it, the last 10 builds are kept in the `/data` volume for the
+Download button and the QR code.
 
 `deploy/omv/` has a compose file and environment template for the openmediavault Compose plugin.
 
 ## Options
 
 Virtual Console mode (the GBA hardware inside the 3DS) or dual-screen mode, save type, clock, an optional
-IPS/UPS/BPS patch for ROM hacks, and an optional icon and banner.
+IPS/UPS/BPS patch for ROM hacks, an optional icon and banner, and the banner look (colours and sound).
 
 No ROMs are included. Use dumps of games you own. Not affiliated with Nintendo.
 
