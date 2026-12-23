@@ -13,9 +13,10 @@ import io
 import shutil
 import struct
 import subprocess
-import tempfile
 import wave
 from pathlib import Path
+
+from nsui import proc
 
 MAX_SECONDS = 3.0
 MAX_RATE = 48000
@@ -34,13 +35,11 @@ def _sox_to_wav(data: bytes, suffix: str) -> bytes:
         raise SoundError(
             "Only .wav banner sounds can be read here (sox, which reads other formats, is not installed)."
         )
-    with tempfile.TemporaryDirectory(prefix="retro-sound-") as tmp:
+    with proc.workdir("retro-sound-") as tmp:
         src, out = Path(tmp) / f"in{suffix}", Path(tmp) / "out.wav"
         src.write_bytes(data)
         try:
-            done = subprocess.run(  # noqa: S603
-                [sox, str(src), "-b", "16", str(out)], capture_output=True, text=True, timeout=60, check=False
-            )
+            done = proc.run([sox, str(src), "-b", "16", str(out)], 60)
         except subprocess.TimeoutExpired as exc:
             raise SoundError("Converting the banner sound took too long.") from exc
         if done.returncode != 0 or not out.exists():

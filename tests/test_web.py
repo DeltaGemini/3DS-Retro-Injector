@@ -428,6 +428,9 @@ def test_builds_page_ignores_odd_removed_names(client, kept):
 
 
 def test_read_only_data_folder_says_how_to_fix_it():
-    from nsui.config import WRITABLE_HINT
+    from nsui.config import writable_hint
 
-    assert "/data" in WRITABLE_HINT and "volume" in WRITABLE_HINT
+    assert "/data" in writable_hint("docker") and "volume" in writable_hint("docker")
+    assert "/var/lib/3ds-retro-injector" in writable_hint("aur")
+    assert "LOCALAPPDATA" in writable_hint("windows")
+    assert "RETRO_DATA_DIR" in writable_hint("source")

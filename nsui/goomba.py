@@ -6,7 +6,7 @@ result is a GBA ROM that gba2cia packages like any other.
 
 Goomba is not stored in this repository or baked into the image. It is fetched once, from a pinned commit,
 checked against a SHA-256 and cached in the temporary folder. To use your own copy (or work offline),
-mount it into the container and set RETRO_GOOMBA_PATH.
+point RETRO_GOOMBA_PATH at it (in Docker, mount it into the container).
 """
 
 from __future__ import annotations
@@ -37,6 +37,16 @@ NINTENDO_LOGO = bytes.fromhex("".join(_LOGO_PARTS))
 _lock = threading.Lock()
 
 
+def _cache_folder() -> Path:
+    """<data>/cache, where temp-folder cleaners don't reach; the temp folder if that can't be made."""
+    folder = Path(settings.data_dir) / "cache"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+    except OSError:
+        return Path(tempfile.gettempdir())
+
+
 def get_goomba() -> bytes:
     """Return the Goomba Color GBA ROM: the user's own file, the cached download, or a fresh download."""
     if settings.goomba_path:
@@ -45,7 +55,7 @@ def get_goomba() -> bytes:
             return path.read_bytes()
         except OSError as exc:
             raise BuildError(f"RETRO_GOOMBA_PATH is set but {path.name} cannot be read.") from exc
-    cache = Path(tempfile.gettempdir()) / f"nsui-goomba-{GOOMBA_SHA256[:12]}.gba"
+    cache = _cache_folder() / f"nsui-goomba-{GOOMBA_SHA256[:12]}.gba"
     with _lock:
         if cache.exists() and hashlib.sha256(cache.read_bytes()).hexdigest() == GOOMBA_SHA256:
             return cache.read_bytes()
@@ -55,7 +65,8 @@ def get_goomba() -> bytes:
         except OSError as exc:
             raise BuildError(
                 "Game Boy support needs the Goomba Color emulator, and it could not be downloaded. "
-                "Download goomba.gba yourself, mount it into the container and set RETRO_GOOMBA_PATH."
+                "Download goomba.gba yourself and set RETRO_GOOMBA_PATH to it"
+                + (" (mount it into the container)." if settings.install_kind == "docker" else ".")
             ) from exc
         if hashlib.sha256(data).hexdigest() != GOOMBA_SHA256:
             raise BuildError("The downloaded Goomba Color file did not match its expected checksum.")

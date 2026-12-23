@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
-import tempfile
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -21,11 +19,12 @@ from nsui import (
     gba_sleep,
     icon_fit,
     models,
+    proc,
     title_meta,
     vc,
     vc_config,
 )
-from nsui.config import settings
+from nsui.config import settings, tool_missing
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
 
@@ -399,12 +398,12 @@ def _build_cia(
     _check_suffix(rom, {".gba"}, "The ROM (.gba, .gb or .gbc)")
     if not rom.data or len(rom.data) > settings.max_rom_bytes:
         raise BuildError("The ROM is empty or larger than 32 MiB.")
-    with tempfile.TemporaryDirectory(prefix="nsui-") as tmp:
+    with proc.workdir("nsui-") as tmp:
         work = Path(tmp)
         rom_path = work / "game.gba"
         rom_path.write_bytes(rom.data)
         out = work / "out.cia"
-        cmd = [settings.gba2cia, "build", str(rom_path), "-o", str(out), "--mode", opts.mode]
+        cmd = [*proc.command(settings.gba2cia), "build", str(rom_path), "-o", str(out), "--mode", opts.mode]
         cmd += ["--save", opts.save, "--rtc", opts.rtc, "--title", opts.title or stem]
         if opts.publisher:
             cmd += ["--publisher", opts.publisher]
@@ -421,17 +420,22 @@ def _build_cia(
             path.write_bytes(up.data)
             cmd += [flag, str(path)]
         try:
-            done = subprocess.run(  # noqa: S603
-                cmd, capture_output=True, text=True, timeout=settings.build_timeout, check=False
-            )
+            done = proc.run(cmd, settings.build_timeout)
         except subprocess.TimeoutExpired as exc:
             raise BuildError("The build took too long and was stopped.") from exc
         except FileNotFoundError as exc:
-            raise BuildError("The gba2cia tool is not installed in this container.") from exc
+            raise BuildError(tool_missing("gba2cia")) from exc
         log = (done.stdout + done.stderr).replace(str(work), ".").strip()
         if done.returncode != 0 or not out.exists():
             raise BuildError(f"gba2cia could not build this ROM:\n{log[-1500:]}")
         return stem, out.read_bytes(), log
+
+
+OUTPUT_HINT = {
+    "docker": "Check that the folder is writable by the container's user (PUID/PGID).",
+    "aur": "Check that the folder is writable by the service's user.",
+}
+OUTPUT_HINT["windows"] = OUTPUT_HINT["source"] = "Check that you can write to the folder (RETRO_OUTPUT_DIR)."
 
 
 def save_output(stem: str, cia: bytes) -> str | None:
@@ -447,12 +451,12 @@ def save_output(stem: str, cia: bytes) -> str | None:
     try:
         folder.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(cia)
-        os.replace(tmp, folder / name)
+        proc.replace(tmp, folder / name)
     except OSError as exc:
         with suppress(OSError):
             tmp.unlink(missing_ok=True)
         raise BuildError(
             f"The .cia was built but could not be saved to the output folder ({exc.strerror}). "
-            "Check that the folder is writable by the container's user (PUID/PGID)."
+            + OUTPUT_HINT.get(settings.install_kind, OUTPUT_HINT["source"])
         ) from exc
     return name

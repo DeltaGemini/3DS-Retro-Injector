@@ -53,7 +53,7 @@ def test_odd_ids_are_refused(lib, pid):
 def test_read_only_folder_raises(lib, monkeypatch):
     lib.parent.chmod(0o500)
     try:
-        with pytest.raises(library.LibraryError, match="/data"):
+        with pytest.raises(library.LibraryError, match="not writable"):
             library.save("", "G", "gba", {}, [], [], {"rom": Upload("g.gba", b"x")})
     finally:
         lib.parent.chmod(0o700)

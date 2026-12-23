@@ -5,7 +5,7 @@ Game Boy ones vcinject supports: Nintendo's emulator in ExeFS ``.code``, and in 
 ``/rom/<name>`` next to ``config.ini`` (emulator settings), the menu layout and, in some titles, a
 ``<name>.patch`` with fixes for that one game. A new game replaces ``/rom/<name>`` and gets an empty
 patch file; the rest of the title is kept. Nothing of Nintendo's is in this repository: the emulator
-comes from the owner's own title and stays in the container's data folder.
+comes from the owner's own title and stays in the app's data folder.
 
 The game file is in Nintendo's TNES format, not iNES: a 16-byte header (from the NESdev wiki, "TNES")
 followed by PRG ROM then CHR ROM. ``ines_to_tnes`` converts an ordinary .nes file.

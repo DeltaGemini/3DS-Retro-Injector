@@ -494,6 +494,7 @@ async def _setup_response(request: Request, message=None, error=None, status_cod
         "steps": steps,
         "counts": counts,
         "finished": await run_in_threadpool(first_run.finished),
+        "docker": first_run.settings.install_kind == "docker",
         "message": message,
         "error": error,
     }

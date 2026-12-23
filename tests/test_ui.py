@@ -117,15 +117,26 @@ def test_model_mistakes_are_explained(looks):
         models.rename("look-gba", "x" * 41)
 
 
-def test_a_build_with_a_model_sees_it_as_the_consoles_look(looks, tmp_path):
+def test_a_build_with_a_model_passes_it_as_the_consoles_look(client, fake_vcinject, looks):
     other = models.add("Other", "o.bin", mesh_banner((1, 2, 3)))
-    (looks / "keep.txt").write_text("x")
-    data = pathlib.Path(vc._with_look(tmp_path, "snes", other.path))
-    assert (data / "keep.txt").resolve() == (looks / "keep.txt").resolve()
-    assert (data / "templates" / "vc_looks" / "snes.bin").read_bytes() == other.path.read_bytes()
-    assert (data / "templates" / "vc_looks" / "gba.bin").resolve() == (
-        looks / "templates" / "vc_looks" / "gba.bin"
-    ).resolve()
+    rom = ("g.sfc", b"\0" * 0x8000, "x")
+    r = client.post("/build", files={"rom": rom}, data={"engine": "vcinject", "banner_model": other.id})
+    assert r.status_code == 200
+    assert f"--look snes:{other.path.resolve()}".encode() in r.content
+
+
+def test_the_wrapper_wears_the_look(tmp_path, monkeypatch):
+    pytest.importorskip("vcinject")
+    from vcinject import vcbanner
+
+    from nsui import vcinject_ext
+
+    monkeypatch.setattr(vcbanner, "template_path", lambda system="gba": tmp_path / f"{system}.bin")
+    vcinject_ext._wrap_look()
+    look = tmp_path / "model.bin"
+    monkeypatch.setattr(vcinject_ext, "LOOK", ("snes", look))
+    assert vcbanner.template_path("snes") == look
+    assert vcbanner.template_path("gba") == tmp_path / "gba.bin"
 
 
 def test_vcinject_builds_with_the_chosen_model(client, fake_vcinject, looks):

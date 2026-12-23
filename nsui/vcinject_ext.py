@@ -145,6 +145,9 @@ PLATE: tuple[str, str] | None = (
     None  # (title, second line) for the Virtual Console plate; "" keeps vcinject's
 )
 GB_PATCH: bytes | None = None  # a Game Boy VC .patch file for Nintendo's Game Boy emulator
+LOOK: tuple[str, Path] | None = (
+    None  # (console, banner.bin): a banner model worn instead of the installed look
+)
 
 
 def _with_config(template):
@@ -295,6 +298,24 @@ def _wrap_gb_patch() -> None:
     cls.build = build
 
 
+def _wrap_look() -> None:
+    """vcinject finds every banner look through vcbanner.template_path: LOOK's console gets LOOK's file.
+    (The app used to build a stand-in data folder of symlinks for this, which Windows doesn't allow.)"""
+    from vcinject import vcbanner
+
+    if getattr(vcbanner.template_path, "_nsui_look", False):
+        return
+    original = vcbanner.template_path
+
+    def template_path(system: str = "gba"):
+        if LOOK is not None and system == LOOK[0]:
+            return LOOK[1]
+        return original(system)
+
+    template_path._nsui_look = True
+    vcbanner.template_path = template_path
+
+
 def _wrap_build() -> None:
     """Send .nes builds to Nintendo's emulator when it is set up and wanted."""
     from vcinject import builder, cli
@@ -332,10 +353,12 @@ def main(argv: list[str] | None = None) -> int:
         from vcinject import cli
         from vcinject.errors import InjectError
     except ImportError:
-        print("error: vcinject is not installed in this container.", file=sys.stderr)
+        from nsui.config import tool_missing
+
+        print("error: " + tool_missing("vcinject"), file=sys.stderr)
         return 1
     register()
-    global NES_EMULATOR, FORWARDER_OPTIONS, PLATE, GB_PATCH
+    global NES_EMULATOR, FORWARDER_OPTIONS, PLATE, GB_PATCH, LOOK
     if "--nes-emulator" in argv:
         i = argv.index("--nes-emulator")
         NES_EMULATOR = argv[i + 1] if i + 1 < len(argv) else ""
@@ -383,6 +406,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: --gb-patch: {exc}", file=sys.stderr)
             return 2
         del argv[i : i + 2]
+    if "--look" in argv:
+        i = argv.index("--look")
+        system, _, path = (argv[i + 1] if i + 1 < len(argv) else "").partition(":")
+        if not system or not path or not Path(path).is_file():
+            print(
+                "error: --look takes CONSOLE:PATH to a banner.bin, such as gba:/data/models/x.bin",
+                file=sys.stderr,
+            )
+            return 2
+        LOOK = (system, Path(path))
+        del argv[i : i + 2]
+    _wrap_look()
     _wrap_build()
     _wrap_templates()
     _wrap_forwarders()

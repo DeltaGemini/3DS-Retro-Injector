@@ -2,22 +2,20 @@
 
 vcinject (MIT) is installed in the image and driven as a command, like gba2cia. It keeps what it needs
 (the GBA base template it downloads, and the banner "looks" and emulator templates you give it) in
-VCINJECT_DATA_DIR, which the container keeps on the /data volume.
+VCINJECT_DATA_DIR, inside the app's data folder (the /data volume in Docker).
 """
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nsui import forwarder_options, forwarders
-from nsui.config import WRITABLE_HINT, settings
+from nsui import forwarder_options, forwarders, proc
+from nsui.config import settings, tool_missing, writable_hint
 from nsui.runner_errors import BuildError
 
 # file extension -> vcinject system key
@@ -56,51 +54,24 @@ MAX_DONOR_BYTES = 64 * 1024 * 1024
 
 
 def _env(data_dir: str | None = None) -> dict[str, str]:
-    env = dict(os.environ)
-    env["VCINJECT_DATA_DIR"] = data_dir or settings.vc_data_dir
-    return env
-
-
-def _with_look(work: Path, system: str, look: Path) -> str:
-    """A data folder that is the real one, except that ``system``'s look is ``look`` (links only)."""
-    real = Path(settings.vc_data_dir)
-    data = work / "data"
-    data.mkdir()
-    for entry in real.iterdir() if real.is_dir() else ():
-        if entry.name != "templates":
-            (data / entry.name).symlink_to(entry)
-    templates = data / "templates"
-    templates.mkdir()
-    for entry in (real / "templates").iterdir() if (real / "templates").is_dir() else ():
-        if entry.name != "vc_looks":
-            (templates / entry.name).symlink_to(entry)
-    looks = templates / "vc_looks"
-    looks.mkdir()
-    for entry in (real / "templates" / "vc_looks").glob("*.bin"):
-        (looks / entry.name).symlink_to(entry)
-    (looks / f"{system}.bin").unlink(missing_ok=True)
-    (looks / f"{system}.bin").symlink_to(look.resolve())
-    return str(data)
+    return proc.child_env({"VCINJECT_DATA_DIR": data_dir or settings.vc_data_dir})
 
 
 def _command() -> list[str]:
-    """vcinject itself when RETRO_VCINJECT names it, else vcinject with the extra consoles."""
-    return [settings.vcinject] if settings.vcinject else [sys.executable, "-m", "nsui.vcinject_ext"]
+    """vcinject itself when RETRO_VCINJECT names it, else vcinject with the extra consoles (in a frozen
+    Windows build, the app's own exe runs the wrapper when its first argument is --vcinject-ext)."""
+    if settings.vcinject:
+        return proc.command(settings.vcinject)
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--vcinject-ext"]
+    return [sys.executable, "-m", "nsui.vcinject_ext"]
 
 
 def _run(args: list[str], timeout: int, data_dir: str | None = None) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(  # noqa: S603
-            [*_command(), *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-            env=_env(data_dir),
-            stdin=subprocess.DEVNULL,
-        )
+        return proc.run([*_command(), *args], timeout, env=_env(data_dir))
     except FileNotFoundError as exc:
-        raise BuildError("The vcinject tool is not installed in this container.") from exc
+        raise BuildError(tool_missing("vcinject")) from exc
     except subprocess.TimeoutExpired as exc:
         raise BuildError("vcinject took too long and was stopped.") from exc
 
@@ -167,7 +138,9 @@ def ensure_gba_template() -> None:
     try:
         Path(settings.vc_data_dir).mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise BuildError(f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT) from exc
+        raise BuildError(
+            f"The templates folder is not writable ({exc.strerror}). " + writable_hint()
+        ) from exc
     done = _run(["setup"], 120)
     if done.returncode != 0:
         raise BuildError(
@@ -210,7 +183,7 @@ def build(
     """Build one .cia with vcinject. Returns (cia bytes, tool log). ``look``: a banner model to wear."""
     if system == "gba":
         ensure_gba_template()
-    with tempfile.TemporaryDirectory(prefix="nsui-vc-") as tmp:
+    with proc.workdir("nsui-vc-") as tmp:
         work = Path(tmp)
         rom = work / f"game{suffix}"
         rom.write_bytes(rom_data)
@@ -260,9 +233,9 @@ def build(
                 path = work / f"{flag[2:]}{Path(up.name).suffix.lower()}"
                 path.write_bytes(up.data)
                 cmd += [flag, str(path)]
-        data_dir = _with_look(work, system, look) if look is not None else None
-        # Without a chosen model, call _run as before (tests elsewhere stand in for it with two arguments).
-        done = _run(cmd, settings.build_timeout, data_dir) if data_dir else _run(cmd, settings.build_timeout)
+        if look is not None:  # a chosen banner model wears instead of the installed look (nsui.vcinject_ext)
+            cmd += ["--look", f"{system}:{look.resolve()}"]
+        done = _run(cmd, settings.build_timeout)
         log = _clean(done.stdout + done.stderr, work)
         if done.returncode != 0 or not out.exists():
             raise BuildError(f"vcinject could not build this ROM:\n{log[-1500:]}")
@@ -280,8 +253,10 @@ def add_donors(kind: str, system: str, files: list[tuple[str, bytes]]) -> str:
     try:
         Path(settings.vc_data_dir).mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise BuildError(f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT) from exc
-    with tempfile.TemporaryDirectory(prefix="nsui-donor-") as tmp:
+        raise BuildError(
+            f"The templates folder is not writable ({exc.strerror}). " + writable_hint()
+        ) from exc
+    with proc.workdir("nsui-donor-") as tmp:
         paths = []
         for i, (name, data) in enumerate(files):
             if not data or len(data) > MAX_DONOR_BYTES:
