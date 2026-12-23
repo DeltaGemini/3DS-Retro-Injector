@@ -32,7 +32,7 @@ def test_versions(text, value):
         assert title_meta.show_version(value) == (text if text.count(".") == 2 else text + ".0")
 
 
-@pytest.mark.parametrize("text", ["1", "a.b.c", "64.0.0", "1.64.0", "1.0.16", "1.0.0.0", "-1.0"])
+@pytest.mark.parametrize("text", ["1", "a.b.c", "64.0.0", "1.64.0", "1.0.16", "1.0.0-1", "1.0.0a", "-1.0"])
 def test_bad_versions(text):
     with pytest.raises(title_meta.TitleMetaError):
         title_meta.parse_version(text)
