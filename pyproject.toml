@@ -1,7 +1,7 @@
 [project]
-name = "nsui"
+name = "3ds-retro-injector"
 version = "0.1.0"
-description = "Self-hosted web front end that turns GBA ROMs into installable 3DS titles"
+description = "3DS Retro Injector: a self-hosted web app that turns retro ROMs into installable 3DS titles"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dynamic = ["dependencies"]

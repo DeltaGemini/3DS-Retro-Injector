@@ -1,7 +1,7 @@
 name: Publish image
 
 # Builds the Docker image on GitHub and publishes it to the GitHub Container
-# Registry as ghcr.io/deltagemini/nsui (linux/amd64 and linux/arm64, so a Raspberry Pi 4 on a 64-bit OS works). The home server only pulls it.
+# Registry as ghcr.io/deltagemini/3ds-retro-injector (linux/amd64 and linux/arm64, so a Raspberry Pi 4 on a 64-bit OS works). The home server only pulls it.
 
 on:
   push:
@@ -39,7 +39,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/deltagemini/nsui
+          images: ghcr.io/deltagemini/3ds-retro-injector
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=short
@@ -57,9 +57,9 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Smoke test the arm64 image (emulated), GBA, GB and GBC
         run: |
-          IMAGE="ghcr.io/deltagemini/nsui:sha-${GITHUB_SHA::7}"
-          docker run -d --platform linux/arm64 --name nsui-arm -p 127.0.0.1:8080:8080 "$IMAGE"
-          uname_m=$(docker exec nsui-arm python -c "import platform; print(platform.machine())")
+          IMAGE="ghcr.io/deltagemini/3ds-retro-injector:sha-${GITHUB_SHA::7}"
+          docker run -d --platform linux/arm64 --name retro-injector-arm -p 127.0.0.1:8080:8080 "$IMAGE"
+          uname_m=$(docker exec retro-injector-arm python -c "import platform; print(platform.machine())")
           test "$uname_m" = "aarch64"
           for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 2; done
           python3 scripts/make_test_roms.py roms
@@ -69,4 +69,4 @@ jobs:
           done
           curl -fsS -F rom=@roms/test.gba -F engine=vcinject -o vc.cia http://127.0.0.1:8080/build
           test "$(stat -c %s vc.cia)" -gt 100000
-          docker rm -f nsui-arm
+          docker rm -f retro-injector-arm

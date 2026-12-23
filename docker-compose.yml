@@ -1,18 +1,18 @@
-# NSUI on the home server. ROMs are processed in a temporary folder and the .cia is returned to
+# 3DS Retro Injector on the home server. ROMs are processed in a temporary folder and the .cia is returned to
 # the browser. Only your templates are kept (the nsui-data volume).
 services:
-  nsui:
+  retro-injector:
     build: .
-    image: nsui:local
-    container_name: nsui
+    image: retro-injector:local
+    container_name: retro-injector
     restart: unless-stopped
     ports:
       # Published on the home-network address only. The default, 127.0.0.1,
-      # keeps it reachable from the server itself. Set NSUI_BIND_ADDRESS in .env.
-      - "${NSUI_BIND_ADDRESS:-127.0.0.1}:${NSUI_PORT:-8080}:8080"
+      # keeps it reachable from the server itself. Set RETRO_BIND_ADDRESS in .env (NSUI_ names still work).
+      - "${RETRO_BIND_ADDRESS:-${NSUI_BIND_ADDRESS:-127.0.0.1}}:${RETRO_PORT:-${NSUI_PORT:-8080}}:8080"
     volumes:
       # Templates you add on the Templates page, and vcinject's downloaded GBA base.
-      - nsui-data:/data
+      - nsui-data:/data  # name kept from before the rename, so existing templates stay
     read_only: true
     tmpfs:
       - /tmp:size=256m

@@ -31,10 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t nsui:ci .
+        run: docker build -t retro-injector:ci .
       - name: End to end, with the real gba2cia and Goomba Color (GBA, GB and GBC)
         run: |
-          docker run -d --name nsui -p 127.0.0.1:8080:8080 nsui:ci
+          docker run -d --name retro-injector -p 127.0.0.1:8080:8080 retro-injector:ci
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           python3 scripts/make_test_roms.py roms
           for f in test.gba test.gb test.gbc; do
@@ -46,7 +46,7 @@ jobs:
           test "$(stat -c %s vc.cia)" -gt 100000
           ls -l vc.cia
           curl -fsS http://127.0.0.1:8080/templates | grep -q 'Game Boy Advance'
-          docker rm -f nsui
+          docker rm -f retro-injector
       - name: Vulnerability scan (Trivy)
         # Fails on critical or high findings that have a fix available. Findings with no fix yet are
         # reported but don't fail the build.
@@ -56,4 +56,4 @@ jobs:
           curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
             | tar -xz trivy
           ./trivy image --skip-version-check --scanners vuln --severity CRITICAL,HIGH \
-            --ignore-unfixed --exit-code 1 nsui:ci
+            --ignore-unfixed --exit-code 1 retro-injector:ci

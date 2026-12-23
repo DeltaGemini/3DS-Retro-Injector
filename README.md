@@ -1,9 +1,10 @@
-# NSUI
+# 3DS Retro Injector
 
-A self-hosted web page that turns a Game Boy Advance, Game Boy or Game Boy Color ROM into an installable Nintendo 3DS title (`.cia`),
+A self-hosted web page that turns a retro ROM (Game Boy Advance, Game Boy, Game Boy Color, NES, SNES, Mega Drive)
+into an installable Nintendo 3DS title (`.cia`),
 for a home server or NAS. Upload a ROM, get a `.cia`, install it with FBI on a console running Luma3DS.
 
-The conversion is done by [gba2cia](https://github.com/lxwiq/gba-to-3ds-cia); NSUI adds the web page,
+The conversion is done by [gba2cia](https://github.com/lxwiq/gba-to-3ds-cia); 3DS Retro Injector adds the web page,
 input checks and a hardened container. See [NOTICE.md](NOTICE.md).
 
 **Status: early.** GBA, GB and GBC all build end to end in CI. None of it has been tried on a console yet,
@@ -18,8 +19,8 @@ so treat installs and saves as unconfirmed until someone checks.
   Game Boy / Color. GBA works at once; everything else needs templates from files you already own.
 
 Open the **Templates** page and add them once: a banner look (`.cia`, `.cxi` or `banner.bin` from an
-NSUI-made or official Virtual Console title) per console, and for the other consoles an emulator inject
-(NSUI-made ones work). They are kept in the `/data` volume. With **Engine: Automatic**, a build uses vcinject
+inject made with New Super Ultimate Injector, or an official Virtual Console title) per console, and for the other
+consoles an emulator inject (New Super Ultimate Injector ones work). They are kept in the `/data` volume. With **Engine: Automatic**, a build uses vcinject
 as soon as its template for that console exists, and gba2cia otherwise.
 
 ## How each system works
@@ -29,21 +30,21 @@ as soon as its template for that console exists, and gba2cia otherwise.
   [Goomba Color](https://github.com/lesserkuma/goombacolor), a Game Boy emulator that is itself a GBA ROM,
   and that is packaged like any GBA game. Goomba is fetched once on first use (pinned commit, SHA-256
   checked) and not stored in this repository or image. It has no published licence file, which is why.
-  Offline, or to use your own copy, mount `goomba.gba` and set `NSUI_GOOMBA_PATH`. Saves use the console's
+  Offline, or to use your own copy, mount `goomba.gba` and set `RETRO_GOOMBA_PATH`. Saves use the console's
   32 KB SRAM; the game's own menu (L+R) handles save states.
 
 ## Banner fix
 
 Some injectors, New Super Ultimate Injector v28 among them, put the same "Virtual Console" plate in every
 language slot of the 3D banner, tagged US English, so consoles set to any other language show no plate.
-Every title NSUI builds is checked and fixed. To fix titles you made elsewhere, open **Fix a banner**,
+Every title built here is checked and fixed. To fix titles you made elsewhere, open **Fix a banner**,
 upload the `.cia` (decrypted) and install the file you get back over the old one. Only the banner changes.
 This is unconfirmed on a console so far: check the plate with the console set to a non-US language.
-`NSUI_MAX_CIA_MB` (default 256) limits the upload size.
+`RETRO_MAX_CIA_MB` (default 256) limits the upload size.
 
 ## Run it
 
-    cp .env.example .env      # set NSUI_BIND_ADDRESS to the server's home-network address
+    cp .env.example .env      # set RETRO_BIND_ADDRESS to the server's home-network address
     docker compose up -d --build
 
 Then open `http://<server>:8080`. The first build compiles gba2cia (a few minutes). Nothing is stored:
@@ -51,7 +52,7 @@ ROMs are handled in memory and a temporary folder.
 
 ## Saving builds to a folder
 
-Set `NSUI_OUTPUT_DIR` (the OMV compose file sets it to `/output`) and every build is also written there as
+Set `RETRO_OUTPUT_DIR` (the OMV compose file sets it to `/output`) and every build is also written there as
 `<game>.cia`; rebuilding the same game replaces its file. The container's user needs write access, so the
 OMV file runs it as `PUID`/`PGID`. Without it, builds are only returned as a browser download.
 
@@ -71,6 +72,14 @@ No ROMs are included. Use dumps of games you own. Not affiliated with Nintendo.
 
 ## Pull the prebuilt image
 
-GitHub builds the image (linux/amd64 and linux/arm64, so a Raspberry Pi 4 on a 64-bit OS works; 32-bit Pi OS does not) and publishes it to `ghcr.io/deltagemini/nsui` on every push to
+GitHub builds the image (linux/amd64 and linux/arm64, so a Raspberry Pi 4 on a 64-bit OS works; 32-bit Pi OS does not) and publishes it to `ghcr.io/deltagemini/3ds-retro-injector` on every push to
 `main`, every `v*` tag and weekly. To use it instead of building on the server, replace `build: .` in
-`docker-compose.yml` with `image: ghcr.io/deltagemini/nsui:latest`, then `docker compose pull && docker compose up -d`.
+`docker-compose.yml` with `image: ghcr.io/deltagemini/3ds-retro-injector:latest`, then `docker compose pull && docker compose up -d`.
+
+## Renamed from NSUI
+
+This project used to be called NSUI. The image moved to `ghcr.io/deltagemini/3ds-retro-injector` (the old
+`ghcr.io/deltagemini/nsui` gets no new builds) and settings are now `RETRO_...`. The old `NSUI_...` names still
+work, and the data folder and volume keep their old names, so templates you already added stay. Compose files
+now name the service `retro-injector`: stop the old `nsui` container once (`docker rm -f nsui`) before starting the
+new one.
