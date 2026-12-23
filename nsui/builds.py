@@ -67,6 +67,18 @@ def qr_svg(text: str) -> bytes:
     return out.getvalue()
 
 
+def remove(name: str) -> bool:
+    """Delete a kept build. False if there is no such build or it can't be deleted."""
+    path = find(name)
+    if path is None:
+        return False
+    try:
+        path.unlink()
+    except OSError:
+        return False
+    return True
+
+
 def recent(limit: int = KEEP) -> list[dict]:
     """The newest builds in the folder: name, size in MiB, when (local time, to the minute)."""
     import time

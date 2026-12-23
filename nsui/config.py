@@ -31,3 +31,12 @@ class Settings:
 
 
 settings = Settings()
+
+
+# Shown when the data folder can't be written: the container's own disk is read-only (compose
+# read_only: true), so /data must be a mounted folder the container's user can write to.
+WRITABLE_HINT = (
+    "Mount a folder at /data that the container's user can write to: in the compose file, add a "
+    "volume line such as '- /path/on/nas/nsui:/data' under volumes, owned by the same user as the "
+    "output folder, then bring the container up again."
+)

@@ -407,3 +407,27 @@ def test_gba_settings_reach_the_title(client, monkeypatch):
 def test_bad_gba_settings_are_refused(client, fake_tool, data, message):
     r = client.post("/build", files={"rom": ("g.gba", synthetic_rom(), "x")}, data=data)
     assert r.status_code == 400 and message in r.text
+
+
+def test_builds_page_lists_and_deletes(client, kept):
+    kept.mkdir()
+    (kept / "Game A.cia").write_bytes(b"x" * 10)
+    (kept / ".part.cia").write_bytes(b"x")
+    page = client.get("/builds")
+    assert page.status_code == 200 and "Game A.cia" in page.text and ".part.cia" not in page.text
+    assert client.head("/builds/Game%20A.cia").status_code == 200
+    r = client.post("/builds/Game%20A.cia/delete", follow_redirects=False)
+    assert r.status_code == 303 and not (kept / "Game A.cia").exists()
+    assert "Deleted Game A.cia" in client.get(r.headers["location"]).text
+    assert client.post("/builds/Game%20A.cia/delete").status_code == 404
+    assert client.post("/builds/..%2Fx.cia/delete").status_code == 404
+
+
+def test_builds_page_ignores_odd_removed_names(client, kept):
+    assert "<script>" not in client.get("/builds?removed=<script>.cia").text
+
+
+def test_read_only_data_folder_says_how_to_fix_it():
+    from nsui.config import WRITABLE_HINT
+
+    assert "/data" in WRITABLE_HINT and "volume" in WRITABLE_HINT

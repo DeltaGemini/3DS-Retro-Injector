@@ -692,7 +692,30 @@ async def build(
     return _page(request, "result.html", context, active="build")
 
 
-@app.get("/builds/{name}")
+@app.get("/builds", response_class=HTMLResponse)
+def builds_page(request: Request, removed: str = "", error: str = ""):
+    """Every build kept on the server, newest first: download, FBI QR code, delete."""
+    context = {
+        "items": builds.recent(limit=500),
+        "folder": str(builds.folder()),
+        "output_dir": bool(settings.output_dir),
+        "keep": builds.KEEP,
+        "removed": removed if builds.NAME.fullmatch(removed) else "",
+        "error": error == "1",
+    }
+    return _page(request, "builds.html", context, active="builds")
+
+
+@app.post("/builds/{name}/delete")
+def builds_delete(name: str):
+    if builds.find(name) is None:
+        raise HTTPException(404, "No such build.")
+    ok = builds.remove(name)
+    target = f"/builds?removed={quote(name)}" if ok else "/builds?error=1"
+    return RedirectResponse(target, status_code=303)
+
+
+@app.api_route("/builds/{name}", methods=["GET", "HEAD"])
 def download(name: str):
     path = builds.find(name)
     if path is None:

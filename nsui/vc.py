@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nsui import forwarder_options, forwarders
-from nsui.config import settings
+from nsui.config import WRITABLE_HINT, settings
 from nsui.runner_errors import BuildError
 
 # file extension -> vcinject system key
@@ -167,9 +167,7 @@ def ensure_gba_template() -> None:
     try:
         Path(settings.vc_data_dir).mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise BuildError(
-            f"The templates folder is not writable ({exc.strerror}). Mount a writable /data volume."
-        ) from exc
+        raise BuildError(f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT) from exc
     done = _run(["setup"], 120)
     if done.returncode != 0:
         raise BuildError(
@@ -271,7 +269,7 @@ def add_donors(kind: str, system: str, files: list[tuple[str, bytes]]) -> str:
     try:
         Path(settings.vc_data_dir).mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise BuildError(f"The templates folder is not writable ({exc.strerror}).") from exc
+        raise BuildError(f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT) from exc
     with tempfile.TemporaryDirectory(prefix="nsui-donor-") as tmp:
         paths = []
         for i, (name, data) in enumerate(files):

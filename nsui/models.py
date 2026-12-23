@@ -24,6 +24,7 @@ from pathlib import Path
 
 from nsui import cbmd as cbmd_format
 from nsui import cgfx, cia, lz11, vc
+from nsui.config import WRITABLE_HINT
 from nsui.runner_errors import BuildError
 
 MAX_NAME = 40
@@ -183,7 +184,9 @@ def add(name: str, filename: str, data: bytes) -> Model:
             index["names"][mid] = label
             _save_index(index)
         except OSError as exc:
-            raise BuildError(f"The templates folder is not writable ({exc.strerror}).") from exc
+            raise BuildError(
+                f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT
+            ) from exc
     return Model(mid, label, folder() / f"{mid}.bin", "Added here", True)
 
 
@@ -229,4 +232,4 @@ def _write(index: dict) -> None:
     try:
         _save_index(index)
     except OSError as exc:
-        raise BuildError(f"The templates folder is not writable ({exc.strerror}).") from exc
+        raise BuildError(f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT) from exc
