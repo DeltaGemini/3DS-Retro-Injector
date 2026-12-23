@@ -1,6 +1,7 @@
 # 3DS Retro Injector
 
-A self-hosted web page that turns a retro ROM (Game Boy Advance, Game Boy, Game Boy Color, NES, SNES, Mega Drive)
+A self-hosted web page that turns a retro ROM (Game Boy Advance, Game Boy, Game Boy Color, NES, SNES, Mega Drive,
+and through RetroArch Game Gear, Master System, PC Engine, Neo Geo Pocket, WonderSwan, Atari Lynx and more)
 into an installable Nintendo 3DS title (`.cia`),
 for a home server or NAS. Upload a ROM, get a `.cia`, install it with FBI on a console running Luma3DS.
 
@@ -15,8 +16,9 @@ so treat installs and saves as unconfirmed until someone checks.
 - **gba2cia** builds GBA games, and Game Boy / Color games through Goomba Color. It needs nothing from you and
   supports ROM-hack patches.
 - **vcinject** gives the Virtual Console look (the rotating 3D console, the "Virtual Console" plate with the
-  title and "Released" year in your language) and builds NES, SNES, Mega Drive and, with the real emulator,
-  Game Boy / Color. GBA works at once; everything else needs templates from files you already own.
+  title and "Released" year in your language) and builds NES, SNES, Mega Drive, the
+  [RetroArch consoles](#retroarch-consoles) and, with the real emulator, Game Boy / Color. GBA works at once;
+  everything else needs templates from files you already own.
 
 Open the **Templates** page and add them once: a banner look (`.cia`, `.cxi` or `banner.bin` from an
 inject made with New Super Ultimate Injector, or an official Virtual Console title) per console, and for the other
@@ -32,6 +34,53 @@ as soon as its template for that console exists, and gba2cia otherwise.
   checked) and not stored in this repository or image. It has no published licence file, which is why.
   Offline, or to use your own copy, mount `goomba.gba` and set `RETRO_GOOMBA_PATH`. Saves use the console's
   32 KB SRAM; the game's own menu (L+R) handles save states.
+
+## RetroArch consoles
+
+These consoles are built as RetroArch forwarders: a copy of the RetroArch emulator inject you give as a
+template, with your game put inside it, a new title ID, its own save folder and its own icon and banner.
+The game goes inside the `.cia` (`romfs:/rom.<ext>`), so FBI installs everything in one go and nothing has
+to be copied to the SD card by hand. RetroArch on the 3DS carries one emulator core per build, so each
+console needs its own template: an emulator inject you already have for that console, such as one made
+with New Super Ultimate Injector. Nothing from RetroArch, Nintendo or any game is in this repository or
+image.
+
+On the **Templates** page choose *An emulator inject*, pick the console, and add the inject (`.cia` or
+`.cxi`, decrypted). Adding it checks the emulator for the expected core's name and warns if it isn't
+there, and for consoles that need a BIOS it names the folder the template's RetroArch settings use.
+
+| Console | ROM | Core your template should run | You also need on the SD card |
+|---|---|---|---|
+| Game Gear | `.gg` | Genesis Plus GX or Gearsystem | |
+| Master System / Mark III | `.sms` | Genesis Plus GX, Gearsystem or PicoDrive | |
+| SG-1000 | `.sg` | Genesis Plus GX or Gearsystem | |
+| Sega 32X | `.32x` | PicoDrive | |
+| PC Engine / TurboGrafx-16 (HuCards) | `.pce` | Beetle PCE Fast | |
+| PC Engine SuperGrafx | `.sgx` | Beetle SuperGrafx | |
+| Neo Geo Pocket / Color | `.ngp` `.ngc` | Beetle NeoPop or RACE (one template for both) | |
+| WonderSwan / Color | `.ws` `.wsc` | Beetle WonderSwan (one template for both) | |
+| Atari Lynx | `.lnx` | Handy | `lynxboot.img` |
+| Atari 2600 | `.a26` | Stella 2014 | |
+| Atari 5200 | `.a52` | a5200 | `5200.rom` |
+| Atari 7800 | `.a78` | ProSystem | optional `7800 BIOS (U).rom` |
+| ColecoVision | `.col` | Gearcoleco or blueMSX | `colecovision.rom` |
+| Virtual Boy | `.vb` `.vboy` | Beetle VB | |
+| Pokémon mini | `.min` | PokeMini | optional `bios.min` |
+| Famicom Disk System | `.fds` | FCEUmm or Nestopia | `disksys.rom` |
+| Vectrex | `.vec` | vecx | |
+| Intellivision | `.int` | FreeIntv | `exec.bin` and `grom.bin` |
+| Watara Supervision | `.sv` | Potator | |
+
+BIOS files go in RetroArch's system folder on the SD card (the folder the template's settings name, usually
+`sdmc:/retroarch/system`). Every RetroArch forwarder also plays sound through the 3DS sound firmware
+(`sdmc:/3ds/dspfirm.cdc`, dumped once with DSP1). Saves go to `sdmc:/nsui_formwarders_data/<game>/`, the
+folder New Super Ultimate Injector forwarders use. CD-based games (PC Engine CD and others) are not
+supported: they need a disc image and BIOS that don't fit this way of building.
+
+If your Mega Drive template runs Genesis Plus GX, you can try adding the same file for Game Gear, Master
+System and SG-1000. **Not yet tried on a console:** the builds are checked in CI with a made-up template
+(they install the file layout, not a working emulator), so whether each game starts, saves and finds its
+BIOS is for you to confirm.
 
 ## Banner fix
 

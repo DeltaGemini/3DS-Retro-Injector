@@ -2,7 +2,7 @@
 
 Renamed from NSUI (repo DeltaGemini/3DS-Retro-Injector, image ghcr.io/deltagemini/3ds-retro-injector). The Python package is still `nsui/`. Settings are RETRO_<NAME>; config.env() falls back to the old NSUI_<NAME>, and compose files fall back too. Data folder and volume keep their old names on purpose (existing templates).
 
-Self-hosted web page that turns a GBA, GB or GBC ROM into an installable 3DS .cia. FastAPI + Jinja, no database, no JS.
+Self-hosted web page that turns a GBA, GB or GBC ROM (and NES/SNES/MD plus RetroArch consoles through vcinject) into an installable 3DS .cia. FastAPI + Jinja, no database, no JS.
 It wraps the `gba2cia` CLI (lxwiq/gba-to-3ds-cia, MIT), built from a pinned commit in the Dockerfile.
 The repo is PUBLIC. Never commit ROMs, .cia files, names, emails, hostnames or IPs. CI enforces this
 (scripts/check_personal_data.py). Test ROMs are made up in tests/conftest.py (headers only).
@@ -11,6 +11,7 @@ The repo is PUBLIC. Never commit ROMs, .cia files, names, emails, hostnames or I
 - nsui/web.py: routes (/, /build, /healthz) and CSP. templates/index.html, static/style.css (no inline styles).
 - nsui/runner.py: validates input, runs gba2cia with an argument list in a temp dir. All user-facing build errors are BuildError.
 - nsui/vc.py: the vcinject engine (build, templates, readiness parsed from `vcinject info`). nsui/runner.py:_choose_engine routes auto builds: vcinject once its template exists, else gba2cia. Templates live in VCINJECT_DATA_DIR (/data/vcinject).
+- nsui/forwarders.py + nsui/vcinject_ext.py: the extra RetroArch consoles (Game Gear, PCE, NGP, WonderSwan, Lynx, ...). forwarders.py is the table (extensions, template kind, cores, BIOS, libretro database name). vcinject_ext is `python -m nsui.vcinject_ext <vcinject args>`: adds the table to vcinject's systems/FORWARDER_KINDS/_ROM_KIND, then runs vcinject's CLI; plus `setup --forwarder-donor F --forwarder-kind K` (Templates page passes the chosen console). vc._command runs it unless RETRO_VCINJECT names a vcinject binary (then no extra consoles). Uses vcinject internals: re-check after bumping VCINJECT_REF (requirements-dev pins the same commit; a test compares them). ROM always bundled in RomFS. scripts/make_test_forwarder.py makes a made-up forwarder .cxi for tests and the CI docker step.
 - nsui/goomba.py: GB/GBC = Goomba Color (a GBA emulator ROM) + the game, then the normal GBA path. Goomba is downloaded at run time from a pinned commit (SHA-256 checked), never committed. RETRO_GOOMBA_PATH overrides.
 - nsui/banner_fix.py: makes the "Virtual Console" plate show on every console language (each CBMD language slot gets a plate whose name tag is that slot's, e.g. EUR_FR; NSUI v28 tagged all 13 USA_EN). Runs on every build (runner.build_cia -> fix_built_cia, never fails a build) and on the /fix page. A tag is a whole name followed by NUL or '.', so official material names like EUR_EN2 are left alone. Checked byte-for-byte against pivotiiii's nsui_banner_fixer output on a real inject (outside the repo).
 - nsui/cia.py: CIA/TMD/NCCH/ExeFS read and banner swap in pure Python (hashes, sizes, RomFS move if the ExeFS grows). nsui/lz11.py: LZ11 for CBMD models. Refuses encrypted titles.
@@ -32,7 +33,7 @@ The repo is PUBLIC. Never commit ROMs, .cia files, names, emails, hostnames or I
 Building gba2cia locally: cargo build --release -p gba2cia in a checkout of the upstream repo (~40 s).
 
 ## Limits to remember
-- The 3D banners and the non-GBA emulators come from the owner's own files (Templates page); none can be tested here. Tests use a fake vcinject (tests/conftest.py) plus one real GBA build.
+- The 3D banners and the non-GBA emulators (incl. every RetroArch console) come from the owner's own files (Templates page); none can be tested here. The forwarder tests use a made-up template (no emulator), so they prove the file layout only. Tests use a fake vcinject (tests/conftest.py) plus one real GBA build.
 - Nobody here can test on a real 3DS. Say which results are unverified; the owner confirms installs and saves.
 - GB/GBC goes through Goomba (forced SRAM 32 KB save, no RTC). Unverified on hardware: whether Goomba lists the game and keeps saves on the console. Prior art: petter1/vcinject (needs templates dumped from real games).
 

@@ -10,10 +10,12 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from nsui import forwarders
 from nsui.config import settings
 from nsui.runner_errors import BuildError
 
@@ -28,6 +30,7 @@ SYSTEM_BY_SUFFIX = {
     ".md": "gen",
     ".gen": "gen",
     ".smd": "gen",
+    **forwarders.by_suffix(),  # the RetroArch consoles added by nsui.vcinject_ext
 }
 SYSTEM_NAMES = {
     "gba": "Game Boy Advance",
@@ -36,6 +39,7 @@ SYSTEM_NAMES = {
     "nes": "NES",
     "snes": "Super Nintendo",
     "gen": "Mega Drive / Genesis",
+    **{key: c.name for key, c in forwarders.CONSOLES.items()},
 }
 PLATE_LANGS = ("en", "fr", "de", "it", "es", "nl", "pt", "ru", "ja")
 # our save names -> vcinject's
@@ -43,7 +47,8 @@ SAVE_MAP = {"auto": "auto", "none": "none", "sram": "sram", "eeprom4k": "eeprom4
 DONOR_KINDS = {
     "banner": "VC Console Look: the 3D banner of a Virtual Console title or inject you own",
     "gbvc": "Nintendo's Game Boy / Color emulator, from an official GB or GBC Virtual Console title you own",
-    "forwarder": "An emulator inject (RetroArch, snes9x, VirtuaNES; New Super Ultimate Injector ones work)",
+    "forwarder": "An emulator inject (RetroArch, snes9x, VirtuaNES; New Super Ultimate Injector ones work). "
+    "For Game Gear, PC Engine and the other RetroArch-only consoles, also choose the console",
 }
 MAX_DONOR_BYTES = 64 * 1024 * 1024
 
@@ -54,10 +59,15 @@ def _env() -> dict[str, str]:
     return env
 
 
+def _command() -> list[str]:
+    """vcinject itself when RETRO_VCINJECT names it, else vcinject with the extra consoles."""
+    return [settings.vcinject] if settings.vcinject else [sys.executable, "-m", "nsui.vcinject_ext"]
+
+
 def _run(args: list[str], timeout: int) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(  # noqa: S603
-            [settings.vcinject, *args],
+            [*_command(), *args],
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -105,6 +115,10 @@ def readiness(rows: dict[str, str] | None = None) -> dict[str, dict[str, bool]]:
         "nes": {"base": True, "look": look, "emulator": _ok(rows.get("nes"))},
         "snes": {"base": True, "look": look, "emulator": _ok(rows.get("snes"))},
         "gen": {"base": True, "look": look, "emulator": _ok(rows.get("gen"))},
+        **{
+            key: {"base": True, "look": look, "emulator": _ok(rows.get(c.forwarder))}
+            for key, c in forwarders.CONSOLES.items()
+        },
     }
 
 
@@ -226,6 +240,8 @@ def add_donors(kind: str, system: str, files: list[tuple[str, bytes]]) -> str:
         cmd = ["setup", flag, *paths]
         if kind == "banner" and system:
             cmd += ["--banner-system", system]
+        if kind == "forwarder" and system in forwarders.CONSOLES:
+            cmd += ["--forwarder-kind", forwarders.CONSOLES[system].forwarder]
         done = _run(cmd, 180)
         out = _clean(done.stdout + done.stderr, Path(tmp))
         if done.returncode != 0:

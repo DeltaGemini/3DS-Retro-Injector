@@ -11,11 +11,11 @@
     <nav><strong>3DS Retro Injector</strong> <a href="/">Build</a> <a href="/templates">Templates</a> <a href="/fix">Fix a banner</a></nav>
     <h1>ROM to 3DS</h1>
     <p class="lede">Turn a ROM into an installable 3DS title (.cia). GBA, Game Boy, Game Boy Color, NES,
-      SNES and Mega Drive. Use dumps of games you own. Install with FBI on a console running Luma3DS.</p>
+      SNES and Mega Drive, plus Game Gear, PC Engine and more through RetroArch (see Templates). Use dumps of games you own. Install with FBI on a console running Luma3DS.</p>
     {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
     <form method="post" action="/build" enctype="multipart/form-data">
-      <label>ROM (.gba .gb .gbc .nes .sfc .smc .md .gen .smd)
-        <input type="file" name="rom" accept=".gba,.gb,.gbc,.nes,.sfc,.smc,.md,.gen,.smd" required></label>
+      <label>ROM ({{ rom_exts | join(" ") }})
+        <input type="file" name="rom" accept="{{ rom_exts | join(",") }}" required></label>
       <label>Title (HOME Menu) <input type="text" name="title" maxlength="40" placeholder="From the file name"></label>
       <label>Long title <input type="text" name="long_title" maxlength="64" placeholder="Same as the title"></label>
       <label>Publisher <input type="text" name="publisher" maxlength="40"></label>

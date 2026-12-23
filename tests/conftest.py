@@ -82,11 +82,17 @@ if cmd == "info":
     gbc = "ready" if (data / "gbc").exists() else "Game Boy / Color: not set up (vcinject setup)"
     print("gbc          " + gbc)
     print("nes          NES: not set up (vcinject setup --forwarder-donor <inject.cia>)")
+    gg = "installed" if (data / "gg").exists() else "not set up (vcinject setup)"
+    print("gg           Game Gear (RetroArch): " + gg)
 elif cmd == "setup":
     data.mkdir(parents=True, exist_ok=True)
     if "--banner-donor" in a:
         (data / "look").write_text(" ".join(a))
         print("Banner look installed")
+    elif "--forwarder-kind" in a:
+        kind = a[a.index("--forwarder-kind") + 1]
+        (data / kind).write_text(" ".join(a))
+        print(kind + " template installed")
     elif "--forwarder-donor" in a:
         (data / "snes").write_text("x")
         print("Forwarder installed")
@@ -101,6 +107,9 @@ elif cmd == "build":
     rom = pathlib.Path(a[1])
     if rom.suffix == ".nes":
         print("error: No NES template set up. Add one with vcinject setup", file=sys.stderr)
+        sys.exit(2)
+    if rom.suffix == ".gg" and not (data / "gg").exists():
+        print("error: No Game Gear (RetroArch) template set up. Add one", file=sys.stderr)
         sys.exit(2)
     if b"FAIL" in rom.read_bytes()[:300]:
         print("error: bad ROM", file=sys.stderr)

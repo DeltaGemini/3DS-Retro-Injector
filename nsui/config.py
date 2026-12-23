@@ -15,7 +15,9 @@ class Settings:
     port: int = int(env("PORT", "8080"))
     gba2cia: str = env("GBA2CIA", "gba2cia")
     goomba_path: str = env("GOOMBA_PATH", "")
-    vcinject: str = env("VCINJECT", "vcinject")
+    # Empty: vcinject with the extra RetroArch consoles (python -m nsui.vcinject_ext). A path: that
+    # vcinject command as it is, without them.
+    vcinject: str = env("VCINJECT", "")
     vc_data_dir: str = os.environ.get("VCINJECT_DATA_DIR", "/data/vcinject")
     output_dir: str = env("OUTPUT_DIR", "")
     data_dir: str = env("DATA_DIR", "/data")
