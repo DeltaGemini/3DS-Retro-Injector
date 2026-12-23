@@ -76,6 +76,12 @@
           </label>
           {% endfor %}
         </fieldset>
+        <label class="lbl lbl-inline">NES emulator <span class="hint-inline">(NES games only)</span>
+          <select class="in" name="nes_emulator">
+            {% for key, name in [("auto", "Automatic: Nintendo's own when its template is installed"), ("nintendo", "Nintendo's NES Virtual Console emulator (experimental)"), ("inject", "The emulator inject on the Templates page")] %}
+            <option value="{{ key }}" {% if key == v.nes_emulator %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select></label>
       </div>
     </details>
 
@@ -206,7 +212,40 @@
     </details>
 
     <details class="card sec" data-sec>
-      <summary class="sec-head"><span class="num">5</span><h2>Advanced</h2><span class="sec-sum">{{ advanced_summary }}</span></summary>
+      <summary class="sec-head"><span class="num">5</span><h2>Nintendo's Game Boy and NES emulators</h2><span class="sec-sum">{{ vc_summary }}</span></summary>
+      <div class="sec-body">
+        <p class="hint">Only for games built on Nintendo's own emulator (a GB, GBC or NES Virtual Console title added on the Templates page). "As in the title" keeps what the emulator came with.</p>
+        <fieldset class="group">
+          <legend>Game Boy palette <span class="hint-inline">(original Game Boy games)</span></legend>
+          <div class="pals">
+            {% for key, name in palettes.items() %}
+            <label class="pal">
+              <input class="sr" type="radio" name="vc_palette" value="{{ key }}" {% if key == v.vc_palette %}checked{% endif %}>
+              <span class="pal-strip">{% if key in palette_shades %}{% for i in range(4) %}<span class="pal-{{ key }}-{{ i }}"></span>{% endfor %}{% elif key == "keep" %}<span class="sw-keep"></span>{% else %}<span class="sw-rainbow"></span>{% endif %}</span>
+              <span class="pal-name">{{ name }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <label class="lbl">Custom palette: four colours, lightest first
+            <input class="in" type="text" name="vc_palette_custom" maxlength="80" placeholder="#e0f8d0 #88c070 #346856 #081820" value="{{ v.vc_palette_custom }}"></label>
+        </fieldset>
+        <div class="grid2">
+          <label class="lbl">Ghosting (blend each frame with the last)
+            <select class="in" name="vc_blur">
+              {% for key, name in [("keep", "As in the title"), ("off", "Off"), ("light", "Light"), ("strong", "Strong")] %}<option value="{{ key }}" {% if key == v.vc_blur %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></label>
+          <label class="lbl">Darkening
+            <select class="in" name="vc_dark">
+              {% for key, name in [("keep", "As in the title"), ("off", "Off: full brightness"), ("nintendo", "Nintendo's level")] %}<option value="{{ key }}" {% if key == v.vc_dark %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></label>
+          <label class="lbl">NES edge crop in pixels: one number, or top, bottom, left, right
+            <input class="in" type="text" name="nes_clip" maxlength="20" placeholder="As in the title, such as 8 or 8,8,0,0" value="{{ v.nes_clip }}"></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="card sec" data-sec>
+      <summary class="sec-head"><span class="num">6</span><h2>Advanced</h2><span class="sec-sum">{{ advanced_summary }}</span></summary>
       <div class="sec-body">
         <div class="grid2">
           <label class="lbl">Save type

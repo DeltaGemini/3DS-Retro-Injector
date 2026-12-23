@@ -17,7 +17,8 @@ so treat installs and saves as unconfirmed until someone checks.
   supports ROM-hack patches.
 - **vcinject** gives the Virtual Console look (the rotating 3D console, the "Virtual Console" plate with the
   title and "Released" year in your language) and builds NES, SNES, Mega Drive, the
-  [RetroArch consoles](#retroarch-consoles) and, with the real emulator, Game Boy / Color. GBA works at once;
+  [RetroArch consoles](#retroarch-consoles) and, with Nintendo's own emulator, Game Boy / Color and
+  [NES](#nes-on-nintendos-own-emulator). GBA works at once;
   everything else needs templates from files you already own.
 
 Open the **Templates** page and add them once: a banner look (`.cia`, `.cxi` or `banner.bin` from an
@@ -34,6 +35,41 @@ as soon as its template for that console exists, and gba2cia otherwise.
   checked) and not stored in this repository or image. It has no published licence file, which is why.
   Offline, or to use your own copy, mount `goomba.gba` and set `RETRO_GOOMBA_PATH`. Saves use the console's
   32 KB SRAM; the game's own menu (L+R) handles save states.
+
+## NES on Nintendo's own emulator
+
+If you own an official NES Virtual Console title, its emulator can run any NES game you build. Dump the
+title with GodMode9 (Title manager, *Build CIA (standard)*), then on the **Templates** page choose
+*Nintendo's own emulator* and add the `.cia`. The app keeps the emulator, its settings and menus, and
+replaces the game with yours; Game Boy VC titles added the same way still go to the Game Boy emulator.
+If you add several NES titles, the last one added is used.
+
+- Your `.nes` file (iNES or NES 2.0) is converted to Nintendo's TNES format. The emulator runs these
+  mappers: NROM, MMC1, UxROM, CNROM, MMC3, MMC5, AxROM, MMC2, MMC4 and Jaleco JF-13. Games on other
+  mappers, and four-screen games, are refused with a message; build those with an emulator inject.
+- **NES emulator** on the build form: *Automatic* uses Nintendo's emulator when it is set up, else the
+  emulator inject; or choose either.
+- The donor title's per-game fixes are not carried over: the new game gets an empty patch file.
+- Experimental, not yet tried on a console. vcinject found that Nintendo's Game Boy emulator can stop
+  with "the SD card was removed" when installed with FBI, because it expects save data the eShop
+  creates; the NES emulator is the same family and may do the same. If it does, use the emulator inject.
+
+### Emulator settings
+
+Under *Nintendo's Game Boy and NES emulators* on the build form, for games built on Nintendo's own
+emulator (Game Boy, Game Boy Color or NES); each defaults to what the title came with:
+
+- **Game Boy palette** for original Game Boy games: a few familiar looks, or four colours of your own,
+  lightest first. It is written to both of the emulator's Game Boy palettes (green and grey), so it shows
+  whichever it uses.
+- **Ghosting:** blend each frame with the last (light or strong), or off.
+- **Darkening:** off for full brightness, or Nintendo's level.
+- **NES edge crop:** pixels hidden at the top, bottom, left and right, to cover edge garbage some games show.
+
+These are values in the emulator's `config.ini` inside the title; only those lines change.
+
+Game Gear on 3DS Virtual Console uses a different emulator (by M2) with encrypted files; that one is not
+supported yet, so Game Gear builds use RetroArch.
 
 ## RetroArch consoles
 

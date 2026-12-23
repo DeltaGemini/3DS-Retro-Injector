@@ -7,12 +7,13 @@ VCINJECT_DATA_DIR, which the container keeps on the /data volume.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from nsui import forwarders
@@ -46,7 +47,8 @@ PLATE_LANGS = ("en", "fr", "de", "it", "es", "nl", "pt", "ru", "ja")
 SAVE_MAP = {"auto": "auto", "none": "none", "sram": "sram", "eeprom4k": "eeprom4k", "eeprom64k": "eeprom64k"}
 DONOR_KINDS = {
     "banner": "VC Console Look: the 3D banner of a Virtual Console title or inject you own",
-    "gbvc": "Nintendo's Game Boy / Color emulator, from an official GB or GBC Virtual Console title you own",
+    "gbvc": "Nintendo's own emulator, from an official Game Boy, Game Boy Color or NES Virtual Console title "
+    "you own",
     "forwarder": "An emulator inject (RetroArch, snes9x, VirtuaNES; New Super Ultimate Injector ones work). "
     "For Game Gear, PC Engine and the other RetroArch-only consoles, also choose the console",
 }
@@ -134,7 +136,7 @@ def readiness(rows: dict[str, str] | None = None) -> dict[str, dict[str, bool]]:
         "gba": {"base": True, "look": look, "emulator": True},
         "gb": {"base": True, "look": look, "emulator": _ok(rows.get("gb-vc")) or _ok(rows.get("gbc"))},
         "gbc": {"base": True, "look": look, "emulator": _ok(rows.get("gbc-vc")) or _ok(rows.get("gbc"))},
-        "nes": {"base": True, "look": look, "emulator": _ok(rows.get("nes"))},
+        "nes": {"base": True, "look": look, "emulator": _ok(rows.get("nes")) or nes_vc_ready()},
         "snes": {"base": True, "look": look, "emulator": _ok(rows.get("snes"))},
         "gen": {"base": True, "look": look, "emulator": _ok(rows.get("gen"))},
         **{
@@ -142,6 +144,11 @@ def readiness(rows: dict[str, str] | None = None) -> dict[str, dict[str, bool]]:
             for key, c in forwarders.CONSOLES.items()
         },
     }
+
+
+def nes_vc_ready() -> bool:
+    """Nintendo's NES emulator is set up (nsui.nesvc keeps it next to vcinject's templates)."""
+    return (Path(settings.vc_data_dir) / "templates" / "nesvc" / "meta.json").is_file()
 
 
 def has_look() -> bool:
@@ -183,6 +190,8 @@ class VcOptions:
     save: str = "auto"
     rtc: str = "auto"
     online: bool = False
+    nes_emulator: str = "auto"  # auto (Nintendo's when set up), nintendo, inject
+    vc_config: dict[str, str] = field(default_factory=dict)  # "Section/Key": value (nsui.vc_config)
 
 
 def _save_arg(save: str, rtc: str) -> str:
@@ -215,6 +224,10 @@ def build(
         ]
         if not opts.online:
             cmd.append("--offline")
+        if system == "nes" and opts.nes_emulator != "auto":
+            cmd += ["--nes-emulator", opts.nes_emulator]
+        if opts.vc_config and system in ("gb", "gbc", "nes"):
+            cmd += ["--vc-config", json.dumps(opts.vc_config)]
         for flag, value in (
             ("--long-title", opts.long_title),
             ("--publisher", opts.publisher),
@@ -231,7 +244,8 @@ def build(
                 path.write_bytes(up.data)
                 cmd += [flag, str(path)]
         data_dir = _with_look(work, system, look) if look is not None else None
-        done = _run(cmd, settings.build_timeout, data_dir)
+        # Without a chosen model, call _run as before (tests elsewhere stand in for it with two arguments).
+        done = _run(cmd, settings.build_timeout, data_dir) if data_dir else _run(cmd, settings.build_timeout)
         log = _clean(done.stdout + done.stderr, work)
         if done.returncode != 0 or not out.exists():
             raise BuildError(f"vcinject could not build this ROM:\n{log[-1500:]}")

@@ -302,3 +302,17 @@ td.actions { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; }
 }
+
+/* Game Boy palettes for Nintendo's emulator (nsui/vc_config.PALETTES; a test keeps them in step) */
+.pals { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.pal { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1.5px solid var(--field-line); border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.pal:has(input:checked) { border-color: var(--accent); background: var(--accent-pick); }
+.pal:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pal-strip { display: flex; width: 56px; height: 22px; border-radius: 5px; overflow: hidden; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 18%); }
+.pal-strip > span { flex: 1; height: 100%; }
+.pal-strip .sw-rainbow { width: auto; height: 100%; }
+.pal-green-0 { background: #c4cfa1; } .pal-green-1 { background: #8b956d; } .pal-green-2 { background: #4d533c; } .pal-green-3 { background: #1f1f1f; }
+.pal-pea-0 { background: #9bbc0f; } .pal-pea-1 { background: #8bac0f; } .pal-pea-2 { background: #306230; } .pal-pea-3 { background: #0f380f; }
+.pal-pocket-0 { background: #e3e6c9; } .pal-pocket-1 { background: #a8ab8e; } .pal-pocket-2 { background: #5c5e4b; } .pal-pocket-3 { background: #1d1e17; }
+.pal-grey-0 { background: #ffffff; } .pal-grey-1 { background: #aaaaaa; } .pal-grey-2 { background: #555555; } .pal-grey-3 { background: #000000; }
+.pal-light-0 { background: #00b8a8; } .pal-light-1 { background: #009a8c; } .pal-light-2 { background: #005a52; } .pal-light-3 { background: #002420; }

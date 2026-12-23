@@ -267,3 +267,31 @@ def test_templates_page_manages_models(client, looks):
     assert r.status_code == 400
     r = client.post("/templates/models", files={"file": ("x.bin", b"junk", "x")})
     assert r.status_code == 400 and "No 3D banner" in r.text
+
+
+def test_nintendo_emulator_fields_are_offered_and_kept(client, fake_tool):
+    page = client.get("/").text
+    for name in ("nes_emulator", "vc_palette", "vc_palette_custom", "vc_blur", "vc_dark", "nes_clip"):
+        assert f'name="{name}"' in page
+    assert 'value="keep" checked' in page and "pal-pea-0" in page
+    page = client.get("/?vc_palette=pocket&vc_blur=strong&nes_emulator=nintendo&nes_clip=8").text
+    assert 'name="vc_palette" value="pocket" checked' in page
+    assert 'value="strong" selected' in page and 'value="nintendo" selected' in page
+    assert "Game Boy Pocket · ghosting strong · NES crop 8" in page
+    assert 'name="vc_palette" value="sepia"' not in client.get("/?vc_palette=sepia").text
+    rom = bytearray(synthetic_rom())
+    rom[0xA0:0xA4] = b"FAIL"
+    data = {"vc_palette": "light", "vc_dark": "off", "nes_emulator": "inject"}
+    r = client.post("/build", files={"rom": ("g.gba", bytes(rom), "x")}, data=data)
+    assert r.status_code == 400
+    assert 'value="light" checked' in r.text and 'value="off" selected' in r.text
+    assert 'value="inject" selected' in r.text
+
+
+def test_palette_swatches_match_the_emulator_palettes():
+    from nsui import vc_config
+
+    css = (pathlib.Path(__file__).parents[1] / "nsui" / "static" / "style.css").read_text()
+    for key, shades in vc_config.PALETTES.items():
+        for i, colour in enumerate(shades[:4]):
+            assert f".pal-{key}-{i} {{ background: {colour}; }}" in css

@@ -11,7 +11,19 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from nsui import __version__, banner_fix, banner_look, builds, forwarders, gba_sleep, models, preview, ui, vc
+from nsui import (
+    __version__,
+    banner_fix,
+    banner_look,
+    builds,
+    forwarders,
+    gba_sleep,
+    models,
+    preview,
+    ui,
+    vc,
+    vc_config,
+)
 from nsui.cia import CiaError
 from nsui.config import settings
 from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_stem, save_output
@@ -73,6 +85,7 @@ FORM_DEFAULTS = {
     "plate_lang": "en",
     "long_title": "",
     "engine": "auto",
+    "nes_emulator": "auto",
     "banner_model": "",
     "frame_pick": "keep",
     "cart_pick": "keep",
@@ -91,6 +104,11 @@ FORM_DEFAULTS = {
     "mode": "vc",
     "title_id": "",
     "product_code": "",
+    "vc_palette": "keep",
+    "vc_palette_custom": "",
+    "vc_blur": "keep",
+    "vc_dark": "keep",
+    "nes_clip": "",
 }
 
 
@@ -107,6 +125,14 @@ def _values(query) -> dict:
         v["gba_brightness"] = "100"
     if v["gba_colour"] not in dict((k, 1) for k, _n, _d in ui.GBA_COLOURS):
         v["gba_colour"] = "keep"
+    for key, allowed in (
+        ("vc_palette", vc_config.PALETTE_NAMES),
+        ("vc_blur", vc_config.BLUR),
+        ("vc_dark", vc_config.DARK),
+        ("nes_emulator", ("auto", "nintendo", "inject")),
+    ):
+        if v[key] not in allowed:
+            v[key] = FORM_DEFAULTS[key]
     return v
 
 
@@ -137,6 +163,20 @@ def _look_query(system: str, frame: str, cart: str) -> str:
 def _model_urls(mid: str, query: str) -> tuple[str, str]:
     base = f"/preview/model/{quote(mid)}"
     return f"{base}.png?{query}", f"{base}.json?{query}"
+
+
+def _vc_summary(v: dict) -> str:
+    """One line for the folded Game Boy and NES emulator section."""
+    parts = []
+    if v["vc_palette"] != "keep":
+        parts.append(vc_config.PALETTE_NAMES.get(v["vc_palette"], "Custom"))
+    if v["vc_blur"] != "keep":
+        parts.append(f"ghosting {v['vc_blur']}")
+    if v["vc_dark"] != "keep":
+        parts.append("darkening " + ("off" if v["vc_dark"] == "off" else "Nintendo's"))
+    if v["nes_clip"]:
+        parts.append(f"NES crop {v['nes_clip']}")
+    return " · ".join(parts) or "As in the title"
 
 
 def _form_context(error: str | None = None, query=None) -> dict:
@@ -194,6 +234,9 @@ def _form_context(error: str | None = None, query=None) -> dict:
         "rtc_names": ui.RTC_NAMES,
         "rom_exts": list(vc.SYSTEM_BY_SUFFIX),
         "sox": shutil.which("sox") is not None,
+        "palettes": vc_config.PALETTE_NAMES,
+        "palette_shades": {k: shades[:4] for k, shades in vc_config.PALETTES.items()},
+        "vc_summary": _vc_summary(v),
         "error": error,
         "v": v,
         "engines": ui.ENGINES,
@@ -509,6 +552,12 @@ async def build(
     save: str = Form("auto"),
     rtc: str = Form("auto"),
     engine: str = Form("auto"),
+    nes_emulator: str = Form("auto"),
+    vc_palette: str = Form("keep"),
+    vc_palette_custom: str = Form(""),
+    vc_blur: str = Form("keep"),
+    vc_dark: str = Form("keep"),
+    nes_clip: str = Form(""),
     long_title: str = Form(""),
     released: str = Form(""),
     plate_lang: str = Form("en"),
@@ -561,6 +610,12 @@ async def build(
                 save,
                 rtc,
                 engine=engine,
+                nes_emulator=nes_emulator,
+                vc_palette=vc_palette,
+                vc_palette_custom=vc_palette_custom,
+                vc_blur=vc_blur,
+                vc_dark=vc_dark,
+                nes_clip=nes_clip,
                 long_title=long_title.strip(),
                 released=released.strip(),
                 plate_lang=plate_lang,
