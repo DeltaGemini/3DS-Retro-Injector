@@ -191,6 +191,7 @@ class VcOptions:
     nes_emulator: str = "auto"  # auto (Nintendo's when set up), nintendo, inject
     vc_config: dict[str, str] = field(default_factory=dict)  # "Section/Key": value (nsui.vc_config)
     forwarder: forwarder_options.Options | None = None  # emulator inject options (nsui.forwarder_options)
+    icon_frame: bool = True  # vcinject's Virtual Console frame around the icon
 
 
 def _save_arg(save: str, rtc: str) -> str:
@@ -223,6 +224,8 @@ def build(
         ]
         if not opts.online:
             cmd.append("--offline")
+        if not opts.icon_frame:
+            cmd.append("--no-icon-frame")
         if system == "nes" and opts.nes_emulator != "auto":
             cmd += ["--nes-emulator", opts.nes_emulator]
         if opts.vc_config and system in ("gb", "gbc", "nes"):

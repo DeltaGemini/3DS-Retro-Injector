@@ -18,6 +18,7 @@ from nsui import (
     forwarders,
     gba_footer,
     gba_sleep,
+    icon_fit,
     models,
     title_meta,
     vc,
@@ -81,6 +82,8 @@ class Options:
     sleep_combo: str = gba_sleep.DEFAULT_SLEEP
     wake_combo: str = gba_sleep.DEFAULT_WAKE
     reset_combo: str = gba_sleep.DEFAULT_RESET  # empty = no reset combo
+    icon_fit: str = "crop"  # crop: fill the square; whole: all of the picture (nsui.icon_fit)
+    icon_frame: bool = True  # the Virtual Console frame around the icon (vcinject)
     version: str = ""  # major.minor.micro; empty = keep the build's
     hide_activity: bool = False  # don't record play time in the Activity Log
 
@@ -96,6 +99,8 @@ class Options:
         self.vc_settings()
         self.forwarder_options()
         self.title_version()
+        if self.icon_fit not in icon_fit.FITS:
+            raise BuildError("Unknown icon fit.")
         if self.released and not re.fullmatch(r"\d{4}", self.released):
             raise BuildError("The release year must be four digits.")
         if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
@@ -226,6 +231,7 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
         nes_emulator=opts.nes_emulator,
         vc_config={f"{sec}/{key}": v for (sec, key), v in opts.vc_settings().changes().items()},
         forwarder=opts.forwarder_options(),
+        icon_frame=opts.icon_frame,
     )
     model = models.for_build(system, opts.banner_model)
     try:
@@ -276,6 +282,11 @@ def build_cia(
     look = _look(opts, sound)
     system = vc.SYSTEM_BY_SUFFIX.get(Path(rom.name).suffix.lower(), "")
     rom, sleep_note = _sleep_patch(rom, system, opts, patch)
+    if icon is not None and opts.icon_fit == "whole":
+        try:
+            icon = Upload("icon.png", icon_fit.whole(icon.data))
+        except icon_fit.IconFitError as exc:
+            raise BuildError(str(exc)) from exc
     stem, cia, log = _build_cia(rom, opts, patch, icon, banner)
     gba_note = ""
     if system in ("gba", "gb", "gbc"):  # GB/GBC built through Goomba are GBA titles too
