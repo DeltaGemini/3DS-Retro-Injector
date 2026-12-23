@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from nsui import (
     __version__,
     artwork,
+    banner_fit,
     banner_fix,
     banner_look,
     builds,
@@ -120,6 +121,11 @@ FORM_DEFAULTS = {
     "version": "",
     "icon_fit": "crop",
     "icon_frame": "vc",
+    "banner_fit": "crop",
+    "banner_x": "0",
+    "banner_y": "0",
+    "plate_title": "",
+    "plate_subtitle": "",
     "banner_art": "",  # a picture chosen in the picker (see nsui.artwork)
     "icon_art": "",
 }
@@ -133,6 +139,15 @@ LONG_FIELDS = {
 }
 
 
+def _offset(text: str) -> int:
+    """A banner picture offset, -100..100; anything else is 0."""
+    try:
+        n = int(str(text).strip() or 0)
+    except ValueError:
+        return 0
+    return n if -100 <= n <= 100 else 0
+
+
 def _values(query) -> dict:
     """The build form's values: defaults, or what "Refresh preview" sent back (a GET of the form)."""
     v = dict(FORM_DEFAULTS)
@@ -143,6 +158,8 @@ def _values(query) -> dict:
     v["sleep_patch"] = bool(query.get("sleep_patch"))
     v["online"] = bool(query.get("online"))
     v["hide_activity"] = bool(query.get("hide_activity"))
+    for key in ("banner_x", "banner_y"):
+        v[key] = str(_offset(v[key]))
     if not v["gba_brightness"].isdigit() or not 10 <= int(v["gba_brightness"]) <= 100:
         v["gba_brightness"] = "100"
     if v["gba_colour"] not in dict((k, 1) for k, _n, _d in ui.GBA_COLOURS):
@@ -155,6 +172,7 @@ def _values(query) -> dict:
         ("fw_buttons", forwarder_options.LAYOUTS),
         ("icon_fit", icon_fit.FITS),
         ("icon_frame", ("vc", "none")),
+        ("banner_fit", banner_fit.FITS),
     ):
         if v[key] not in allowed:
             v[key] = FORM_DEFAULTS[key]
@@ -612,6 +630,7 @@ async def build(
     fw_core: str = Form(""),
     fw_border: UploadFile | None = File(None),
     fw_bottom: UploadFile | None = File(None),
+    gb_patch: UploadFile | None = File(None),
     long_title: str = Form(""),
     released: str = Form(""),
     plate_lang: str = Form("en"),
@@ -642,6 +661,11 @@ async def build(
     icon_art: str = Form(""),
     icon_fit_: str = Form("crop", alias="icon_fit"),
     icon_frame: str = Form("vc"),
+    banner_fit_: str = Form("crop", alias="banner_fit"),
+    banner_x: str = Form("0"),
+    banner_y: str = Form("0"),
+    plate_title: str = Form(""),
+    plate_subtitle: str = Form(""),
     project: str = Form(""),  # a library project: files not chosen afresh come from it
     keep_project: str = Form(""),  # save (or update) the project in the library
 ):
@@ -667,6 +691,7 @@ async def build(
         "sound": await _read(sound),
         "fw_border": await _read(fw_border),
         "fw_bottom": await _read(fw_bottom),
+        "gb_patch": await _read(gb_patch),
     }
     use = {slot: ups[slot] or stored.get(slot) for slot in ups}
     try:
@@ -725,6 +750,12 @@ async def build(
                 hide_activity=bool(hide_activity),
                 icon_fit=icon_fit_,
                 icon_frame=icon_frame != "none",
+                banner_fit=banner_fit_,
+                banner_x=_offset(banner_x),
+                banner_y=_offset(banner_y),
+                plate_title=plate_title.strip(),
+                plate_subtitle=plate_subtitle.strip(),
+                gb_patch=(use["gb_patch"] or Upload("", b"")).data,
             ),
             use["patch"],
             use["icon"],

@@ -192,6 +192,9 @@ class VcOptions:
     vc_config: dict[str, str] = field(default_factory=dict)  # "Section/Key": value (nsui.vc_config)
     forwarder: forwarder_options.Options | None = None  # emulator inject options (nsui.forwarder_options)
     icon_frame: bool = True  # vcinject's Virtual Console frame around the icon
+    plate_title: str = ""  # the 3D banner's plate: own title and second line ("" = vcinject's)
+    plate_subtitle: str = ""
+    gb_patch: bytes = b""  # a Game Boy VC .patch file (Nintendo's Game Boy emulator only)
 
 
 def _save_arg(save: str, rtc: str) -> str:
@@ -226,6 +229,11 @@ def build(
             cmd.append("--offline")
         if not opts.icon_frame:
             cmd.append("--no-icon-frame")
+        if opts.plate_title or opts.plate_subtitle:
+            cmd += ["--plate-text", json.dumps({"title": opts.plate_title, "subtitle": opts.plate_subtitle})]
+        if opts.gb_patch and system in ("gb", "gbc"):
+            (work / "game.patch").write_bytes(opts.gb_patch)
+            cmd += ["--gb-patch", str(work / "game.patch")]
         if system == "nes" and opts.nes_emulator != "auto":
             cmd += ["--nes-emulator", opts.nes_emulator]
         if opts.vc_config and system in ("gb", "gbc", "nes"):
