@@ -14,7 +14,9 @@ from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_ste
 from nsui.runner_errors import BuildError
 
 HERE = Path(__file__).parent
-app = FastAPI(title="NSUI", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(
+    title="3DS Retro Injector", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
+)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 

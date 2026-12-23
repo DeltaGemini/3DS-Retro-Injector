@@ -109,7 +109,7 @@ def test_missing_goomba_is_explained(client, fake_tool, monkeypatch):
     monkeypatch.setattr(goomba.tempfile, "gettempdir", lambda: str(fake_tool.parent / "empty"))
     (fake_tool.parent / "empty").mkdir()
     r = post(client, rom=synthetic_gb(), name="g.gb")
-    assert r.status_code == 400 and "NSUI_GOOMBA_PATH" in r.text
+    assert r.status_code == 400 and "RETRO_GOOMBA_PATH" in r.text
 
 
 def test_real_tool_builds_game_boy_cia(client, real_tool):
@@ -242,3 +242,21 @@ def test_builds_go_through_the_banner_fixer(client, monkeypatch):
     r = post(client)
     assert r.status_code == 200 and r.content != broken
     assert banner_fix.fix_cia(r.content)[1].changed is False
+
+
+def test_settings_accept_new_and_old_names(monkeypatch):
+    from nsui.config import env
+
+    monkeypatch.delenv("RETRO_PORT", raising=False)
+    monkeypatch.setenv("NSUI_PORT", "9001")
+    assert env("PORT", "8080") == "9001"
+    monkeypatch.setenv("RETRO_PORT", "9002")
+    assert env("PORT", "8080") == "9002"
+    monkeypatch.delenv("RETRO_PORT")
+    monkeypatch.delenv("NSUI_PORT")
+    assert env("PORT", "8080") == "8080"
+
+
+def test_pages_carry_the_new_name(client):
+    for path in ("/", "/fix"):
+        assert "3DS Retro Injector" in client.get(path).text

@@ -6,7 +6,7 @@ result is a GBA ROM that gba2cia packages like any other.
 
 Goomba is not stored in this repository or baked into the image. It is fetched once, from a pinned commit,
 checked against a SHA-256 and cached in the temporary folder. To use your own copy (or work offline),
-mount it into the container and set NSUI_GOOMBA_PATH.
+mount it into the container and set RETRO_GOOMBA_PATH.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def get_goomba() -> bytes:
         try:
             return path.read_bytes()
         except OSError as exc:
-            raise BuildError(f"NSUI_GOOMBA_PATH is set but {path.name} cannot be read.") from exc
+            raise BuildError(f"RETRO_GOOMBA_PATH is set but {path.name} cannot be read.") from exc
     cache = Path(tempfile.gettempdir()) / f"nsui-goomba-{GOOMBA_SHA256[:12]}.gba"
     with _lock:
         if cache.exists() and hashlib.sha256(cache.read_bytes()).hexdigest() == GOOMBA_SHA256:
@@ -55,7 +55,7 @@ def get_goomba() -> bytes:
         except OSError as exc:
             raise BuildError(
                 "Game Boy support needs the Goomba Color emulator, and it could not be downloaded. "
-                "Download goomba.gba yourself, mount it into the container and set NSUI_GOOMBA_PATH."
+                "Download goomba.gba yourself, mount it into the container and set RETRO_GOOMBA_PATH."
             ) from exc
         if hashlib.sha256(data).hexdigest() != GOOMBA_SHA256:
             raise BuildError("The downloaded Goomba Color file did not match its expected checksum.")

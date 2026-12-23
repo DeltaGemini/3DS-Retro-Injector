@@ -43,7 +43,7 @@ SAVE_MAP = {"auto": "auto", "none": "none", "sram": "sram", "eeprom4k": "eeprom4
 DONOR_KINDS = {
     "banner": "VC Console Look: the 3D banner of a Virtual Console title or inject you own",
     "gbvc": "Nintendo's Game Boy / Color emulator, from an official GB or GBC Virtual Console title you own",
-    "forwarder": "An emulator inject (RetroArch, snes9x, VirtuaNES; NSUI-made ones work)",
+    "forwarder": "An emulator inject (RetroArch, snes9x, VirtuaNES; New Super Ultimate Injector ones work)",
 }
 MAX_DONOR_BYTES = 64 * 1024 * 1024
 

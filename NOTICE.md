@@ -1,6 +1,6 @@
 # Third-party material
 
-NSUI is a web front end. The conversion is done by **gba2cia** and **vcinject**, which the Docker
+3DS Retro Injector is a web front end. The conversion is done by **gba2cia** and **vcinject**, which the Docker
 build compiles or installs from pinned upstream commits (`GBA2CIA_REF` and `VCINJECT_REF` in the `Dockerfile`).
 The 3D banners and the emulators for non-GBA consoles are not included: they come from files you add
 on the Templates page.
@@ -11,7 +11,7 @@ on the Templates page.
 | Structural template bytes inside gba2cia | [vedoot/vcoven](https://github.com/vedoot/vcoven) | MIT |
 | GBA player built into gba2cia (dual-screen mode), built with the mGBA core | [mGBA](https://github.com/mgba-emu/mgba) | MPL-2.0 |
 | vcinject (Copyright (c) 2026 Yanik Fuchs), the Virtual Console look and the other consoles | [petter1/vcinject](https://github.com/petter1/vcinject) | MIT |
-| The banner language-tag fix (finding; NSUI's code is an independent Python implementation) | [pivotiiii/nsui_banner_fixer](https://github.com/pivotiiii/nsui_banner_fixer) | MIT |
+| The banner language-tag fix (finding; this project's code is an independent Python implementation) | [pivotiiii/nsui_banner_fixer](https://github.com/pivotiiii/nsui_banner_fixer) | MIT |
 | makerom | [3DSGuy/Project_CTR](https://github.com/3DSGuy/Project_CTR) | MIT |
 | bannertool | [carstene1ns/3ds-bannertool](https://github.com/carstene1ns/3ds-bannertool) | MIT |
 | Banner template inside gba2cia | bannertool forks (Steveice10, carstene1ns, diasurgical) | MIT |

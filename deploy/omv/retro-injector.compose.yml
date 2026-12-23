@@ -1,28 +1,28 @@
-# NSUI for the openmediavault Compose plugin (Services > Compose > Files).
+# 3DS Retro Injector for the openmediavault Compose plugin (Services > Compose > Files).
 # Paste into the "Compose" box. Put your real values in the "Environment" box
-# (template: nsui.env.example). No personal values live in this file.
+# (template: retro-injector.env.example; the old NSUI_ names still work). No personal values live in this file.
 services:
-  nsui:
-    # latest follows main. Pin a version with NSUI_TAG (for example sha-abc1234 or v0.1.0).
-    image: ghcr.io/deltagemini/nsui:${NSUI_TAG:-latest}
-    container_name: nsui
+  retro-injector:
+    # latest follows main. Pin a version with RETRO_TAG (for example sha-abc1234 or v0.1.0).
+    image: ghcr.io/deltagemini/3ds-retro-injector:${RETRO_TAG:-${NSUI_TAG:-latest}}
+    container_name: retro-injector
     restart: unless-stopped
     # Run as the user that owns the share, so the .cia files it writes belong to you.
     user: "${PUID:?Set PUID}:${PGID:?Set PGID}"
     ports:
-      - "${NSUI_PORT:-8090}:8080"
+      - "${RETRO_PORT:-${NSUI_PORT:-8090}}:8080"
     volumes:
       # Every build is also saved here (a rebuild of the same game replaces its file).
       - ${LIBRARY_DIR:?Set LIBRARY_DIR}/roms/3ds/vc-injectors:/output
       # Templates you add on the Templates page, and vcinject's downloaded GBA base. Create the folder
       # first, owned by PUID:PGID, or the container cannot write to it.
-      - ${NSUI_DATA_DIR:-${LIBRARY_DIR}/nsui}:/data
+      - ${RETRO_DATA_DIR:-${NSUI_DATA_DIR:-${LIBRARY_DIR}/nsui}}:/data
       # Optional, for a server with no internet access: your own copy of goomba.gba
-      # (Game Boy / Game Boy Color support), then uncomment NSUI_GOOMBA_PATH below.
+      # (Game Boy / Game Boy Color support), then uncomment RETRO_GOOMBA_PATH below.
       # - ${GOOMBA_FILE}:/goomba/goomba.gba:ro
     environment:
-      - NSUI_OUTPUT_DIR=/output
-      # - NSUI_GOOMBA_PATH=/goomba/goomba.gba
+      - RETRO_OUTPUT_DIR=/output
+      # - RETRO_GOOMBA_PATH=/goomba/goomba.gba
     read_only: true
     tmpfs:
       - /tmp:size=256m
@@ -31,7 +31,7 @@ services:
     cap_drop:
       - ALL
     networks:
-      - nsui-net
+      - retro-injector-net
 
 networks:
-  nsui-net:
+  retro-injector-net:

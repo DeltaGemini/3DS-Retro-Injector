@@ -211,7 +211,7 @@ def _build_cia(
 
 
 def save_output(stem: str, cia: bytes) -> str | None:
-    """If NSUI_OUTPUT_DIR is set, also write the .cia there (replacing an earlier build of the same game).
+    """If RETRO_OUTPUT_DIR is set, also write the .cia there (replacing an earlier build of the same game).
 
     Returns the file name written, or None when no output folder is configured.
     """

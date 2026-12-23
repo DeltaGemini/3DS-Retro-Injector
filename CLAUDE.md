@@ -1,4 +1,6 @@
-# NSUI: notes for Claude
+# 3DS Retro Injector: notes for Claude
+
+Renamed from NSUI (repo DeltaGemini/3DS-Retro-Injector, image ghcr.io/deltagemini/3ds-retro-injector). The Python package is still `nsui/`. Settings are RETRO_<NAME>; config.env() falls back to the old NSUI_<NAME>, and compose files fall back too. Data folder and volume keep their old names on purpose (existing templates).
 
 Self-hosted web page that turns a GBA, GB or GBC ROM into an installable 3DS .cia. FastAPI + Jinja, no database, no JS.
 It wraps the `gba2cia` CLI (lxwiq/gba-to-3ds-cia, MIT), built from a pinned commit in the Dockerfile.
@@ -9,13 +11,13 @@ The repo is PUBLIC. Never commit ROMs, .cia files, names, emails, hostnames or I
 - nsui/web.py: routes (/, /build, /healthz) and CSP. templates/index.html, static/style.css (no inline styles).
 - nsui/runner.py: validates input, runs gba2cia with an argument list in a temp dir. All user-facing build errors are BuildError.
 - nsui/vc.py: the vcinject engine (build, templates, readiness parsed from `vcinject info`). nsui/runner.py:_choose_engine routes auto builds: vcinject once its template exists, else gba2cia. Templates live in VCINJECT_DATA_DIR (/data/vcinject).
-- nsui/goomba.py: GB/GBC = Goomba Color (a GBA emulator ROM) + the game, then the normal GBA path. Goomba is downloaded at run time from a pinned commit (SHA-256 checked), never committed. NSUI_GOOMBA_PATH overrides.
+- nsui/goomba.py: GB/GBC = Goomba Color (a GBA emulator ROM) + the game, then the normal GBA path. Goomba is downloaded at run time from a pinned commit (SHA-256 checked), never committed. RETRO_GOOMBA_PATH overrides.
 - nsui/banner_fix.py: makes the "Virtual Console" plate show on every console language (each CBMD language slot gets a plate whose name tag is that slot's, e.g. EUR_FR; NSUI v28 tagged all 13 USA_EN). Runs on every build (runner.build_cia -> fix_built_cia, never fails a build) and on the /fix page. A tag is a whole name followed by NUL or '.', so official material names like EUR_EN2 are left alone. Checked byte-for-byte against pivotiiii's nsui_banner_fixer output on a real inject (outside the repo).
 - nsui/cia.py: CIA/TMD/NCCH/ExeFS read and banner swap in pure Python (hashes, sizes, RomFS move if the ExeFS grows). nsui/lz11.py: LZ11 for CBMD models. Refuses encrypted titles.
 - tests/cia_factory.py: made-up CBMD/NCCH/CIA files for tests (no Nintendo data).
 - scripts/make_test_roms.py: made-up header-only test ROMs, used by tests and CI.
-- NSUI_OUTPUT_DIR: also save each .cia there (runner.save_output). deploy/omv/: OpenMediaVault compose + env template.
-- nsui/config.py: env settings. NSUI_GBA2CIA overrides the tool path.
+- RETRO_OUTPUT_DIR: also save each .cia there (runner.save_output). deploy/omv/: OpenMediaVault compose + env template.
+- nsui/config.py: env settings. RETRO_GBA2CIA overrides the tool path.
 - Dockerfile: stage 1 builds gba2cia, stage 2 builds vcinject's wheel plus makerom and bannertool (pinned VCINJECT_REF); stage 3 is the app. Stage 1 builds gba2cia at GBA2CIA_REF; bump that SHA to update, then run the tests.
 
 ## Check your work
