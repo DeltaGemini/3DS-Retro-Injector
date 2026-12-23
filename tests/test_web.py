@@ -434,3 +434,26 @@ def test_read_only_data_folder_says_how_to_fix_it():
     assert "/var/lib/3ds-retro-injector" in writable_hint("aur")
     assert "LOCALAPPDATA" in writable_hint("windows")
     assert "RETRO_DATA_DIR" in writable_hint("source")
+
+
+def test_static_links_change_with_the_files(client, tmp_path, monkeypatch):
+    import hashlib
+
+    from nsui import web
+
+    page = client.get("/").text
+    for name in ("style.css", "app.js"):
+        digest = hashlib.sha256((web.HERE / "static" / name).read_bytes()).hexdigest()[:12]
+        assert f"/static/{name}?v={digest}" in page
+    # An edited file gets a new address (the hash is kept per modification time).
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "style.css").write_text("a")
+    monkeypatch.setattr(web, "HERE", tmp_path)
+    first = web.asset("style.css")
+    (static / "style.css").write_text("b")
+    import os
+
+    os.utime(static / "style.css", (1, 1))
+    assert web.asset("style.css") != first
+    assert web.asset("gone.css") == "/static/gone.css"

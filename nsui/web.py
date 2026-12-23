@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -41,6 +42,25 @@ app = FastAPI(
 )
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
+_ASSET_HASHES: dict[str, tuple[float, str]] = {}
+
+
+def asset(name: str) -> str:
+    """/static/<name>?v=<start of its SHA-256>: the address changes whenever the file does, so a browser
+    never keeps an old stylesheet or script after an upgrade (or an edit while developing)."""
+    path = HERE / "static" / name
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return f"/static/{name}"
+    cached = _ASSET_HASHES.get(name)
+    if cached is None or cached[0] != mtime:
+        cached = (mtime, hashlib.sha256(path.read_bytes()).hexdigest()[:12])
+        _ASSET_HASHES[name] = cached
+    return f"/static/{name}?v={cached[1]}"
+
+
+templates.env.globals["asset"] = asset
 
 
 @app.middleware("http")
