@@ -12,6 +12,8 @@
   NES, SNES and Mega Drive, plus {{ retroarch_count }} more consoles through RetroArch. Install it with FBI on a console
   running Luma3DS.</p>
 {% if error %}<pre class="alert alert-error" role="alert">{{ error }}</pre>{% endif %}
+{% if project %}<p class="alert alert-ok" role="status">Opened <strong>{{ project.title }}</strong> from the
+  <a href="/library">library</a>. It reuses {{ project.files.values() | list | join(", ") }}; choose a file only to replace one.</p>{% endif %}
 
 <form class="build" method="post" action="/build" enctype="multipart/form-data"
       data-build data-defaults="{{ defaults_json }}" data-exts="{{ exts_json }}">
@@ -22,10 +24,10 @@
       <div class="sec-body">
         <label class="drop">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 7h8M8 11h5"></path></svg>
-          <span class="drop-text"><strong data-rom-name>Choose a ROM</strong>
+          <span class="drop-text"><strong data-rom-name>{{ project.files.rom if project and project.files.rom else "Choose a ROM" }}</strong>
             <span class="hint" data-rom-info>{{ rom_exts | join(" ") }}</span></span>
           <span class="drop-act">Choose file</span>
-          <input class="file" type="file" name="rom" accept="{{ rom_exts | join(',') }}" required data-rom>
+          <input class="file" type="file" name="rom" accept="{{ rom_exts | join(',') }}" {% if not (project and project.files.rom) %}required{% endif %} data-rom>
         </label>
         <div class="grid2">
           <label class="lbl">Title on the HOME Menu
@@ -314,6 +316,9 @@
       <button class="btn btn-wide js-hide" type="submit" formaction="/" formmethod="get" formnovalidate formenctype="application/x-www-form-urlencoded">Refresh preview</button>
       <p class="hint js-hide">Refreshing keeps your choices but not the chosen files.</p>
     </div>
+    {% if project %}<input type="hidden" name="project" value="{{ project.id }}">{% endif %}
+    <label class="check center"><input type="checkbox" name="keep_project" value="1" checked>
+      {{ "Update it in the library" if project else "Save in the library" }}</label>
     <button class="btn-primary" type="submit">Build .cia</button>
     <p class="hint center">Usually under a minute. {{ "Saved to " ~ output_dir ~ " and offered" if output_dir else "Offered" }} for download.</p>
   </aside>
