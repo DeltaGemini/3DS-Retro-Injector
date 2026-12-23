@@ -32,6 +32,15 @@ as soon as its template for that console exists, and gba2cia otherwise.
   Offline, or to use your own copy, mount `goomba.gba` and set `NSUI_GOOMBA_PATH`. Saves use the console's
   32 KB SRAM; the game's own menu (L+R) handles save states.
 
+## Banner fix
+
+Some injectors, New Super Ultimate Injector v28 among them, put the same "Virtual Console" plate in every
+language slot of the 3D banner, tagged US English, so consoles set to any other language show no plate.
+Every title NSUI builds is checked and fixed. To fix titles you made elsewhere, open **Fix a banner**,
+upload the `.cia` (decrypted) and install the file you get back over the old one. Only the banner changes.
+This is unconfirmed on a console so far: check the plate with the console set to a non-US language.
+`NSUI_MAX_CIA_MB` (default 256) limits the upload size.
+
 ## Run it
 
     cp .env.example .env      # set NSUI_BIND_ADDRESS to the server's home-network address
