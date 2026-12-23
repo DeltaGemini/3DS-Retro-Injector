@@ -10,8 +10,8 @@ RUN cargo build --release --locked -p gba2cia
 # Stage 2: the vcinject engine (Virtual Console banners and the other consoles) and the two 3DS
 # tools it drives (makerom and bannertool), built from the revisions vcinject pins.
 FROM python:3.13-slim-trixie AS vc
-ARG VCINJECT_REPO=https://github.com/petter1/vcinject
-ARG VCINJECT_REF=5a017432b21a09d66a27a110994ba3d11f7a3481
+ARG VCINJECT_REPO=https://github.com/DeltaGemini/vcinject
+ARG VCINJECT_REF=80f9f9c20a0fefd13d5d2086e67f5f97b5e39dd0
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
