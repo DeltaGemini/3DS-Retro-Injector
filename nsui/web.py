@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from nsui import __version__, banner_fix, builds, vc
+from nsui import __version__, banner_fix, builds, forwarders, vc
 from nsui.cia import CiaError
 from nsui.config import settings
 from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_stem, save_output
@@ -43,6 +43,7 @@ def _form_context(error: str | None = None) -> dict:
         "saves": SAVES,
         "rtcs": RTCS,
         "langs": vc.PLATE_LANGS,
+        "rom_exts": list(vc.SYSTEM_BY_SUFFIX),
         "sox": shutil.which("sox") is not None,
         "error": error,
     }
@@ -60,6 +61,7 @@ def _templates_context(message: str | None = None, error: str | None = None) -> 
         "ready": vc.readiness(rows),
         "names": vc.SYSTEM_NAMES,
         "kinds": vc.DONOR_KINDS,
+        "consoles": forwarders.CONSOLES,
         "message": message,
         "error": error,
     }

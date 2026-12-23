@@ -28,7 +28,7 @@
           {% for k, text in kinds.items() %}<option value="{{ k }}">{{ text }}</option>{% endfor %}
         </select>
       </label>
-      <label>Console (for banner looks only; otherwise detected)
+      <label>Console (detected if left empty; choose it for an emulator of the RetroArch consoles below)
         <select name="system">
           <option value="">(detect)</option>
           {% for key, name in names.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
@@ -42,6 +42,21 @@
       <p class="hint">No Game Boy banners yet? Derive them from the GBA one (recoloured shell).</p>
       <button type="submit">Derive Game Boy looks from the GBA look</button>
     </form>
+    <h2>RetroArch consoles</h2>
+    <p class="hint">These consoles run on RetroArch, one emulator template per console: add an emulator
+      inject you already have for that console (a New Super Ultimate Injector one works), choosing the
+      console above. The 3DS RetroArch builds carry one core each, so it must be an inject for a core that
+      runs the console. If your Mega Drive inject runs Genesis Plus GX, you can try it for Game Gear,
+      Master System and SG-1000 too.
+      The game goes inside the .cia. Consoles that need a BIOS read it from RetroArch's system folder on
+      the SD card; adding the template names the folder when its settings set one. Not yet tried on a console.</p>
+    <table>
+      <tr><th>Console</th><th>ROM</th><th>RetroArch core</th><th>BIOS on the SD card</th></tr>
+      {% for key, c in consoles.items() %}
+      <tr><td>{{ c.name }}</td><td>{{ c.extensions | join(" ") }}</td><td>{{ c.cores }}</td>
+        <td>{{ c.bios or "none" }}</td></tr>
+      {% endfor %}
+    </table>
     <details><summary>Raw status</summary>
       <pre>{% for k, v in rows.items() %}{{ k }}: {{ v }}
 {% endfor %}</pre>

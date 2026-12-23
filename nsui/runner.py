@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import banner_fix, banner_look, bcwav, gba_footer, vc
+from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, vc
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -108,7 +108,7 @@ def _choose_engine(system: str, opts: Options, patch: Upload | None) -> str:
         return "gba2cia"
     if opts.engine == "vcinject":
         return "vcinject"
-    if system in ("nes", "snes", "gen"):
+    if system in ("nes", "snes", "gen") or system in forwarders.CONSOLES:
         return "vcinject"
     if patch is not None:
         return "gba2cia"  # patches are a gba2cia feature
@@ -236,7 +236,7 @@ def _build_cia(
     suffix = Path(rom.name).suffix.lower()
     system = vc.SYSTEM_BY_SUFFIX.get(suffix)
     if system is None:
-        raise BuildError("The ROM must be .gba, .gb, .gbc, .nes, .sfc, .smc, .md, .gen or .smd.")
+        raise BuildError(f"The ROM must be one of: {' '.join(vc.SYSTEM_BY_SUFFIX)}.")
     if _choose_engine(system, opts, patch) == "vcinject":
         return _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner)
     if suffix in GB_SUFFIXES:
