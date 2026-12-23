@@ -18,6 +18,10 @@ class Settings:
     vcinject: str = env("VCINJECT", "vcinject")
     vc_data_dir: str = os.environ.get("VCINJECT_DATA_DIR", "/data/vcinject")
     output_dir: str = env("OUTPUT_DIR", "")
+    data_dir: str = env("DATA_DIR", "/data")
+    # How the 3DS reaches this server, for the FBI Remote Install QR code (e.g. http://192.0.2.20:8080).
+    # Empty: the address the browser used.
+    public_url: str = env("PUBLIC_URL", "")
     max_rom_bytes: int = 32 * 1024 * 1024  # a GBA cartridge address space is 32 MiB
     max_aux_bytes: int = 8 * 1024 * 1024  # patch, icon, banner
     max_cia_bytes: int = int(env("MAX_CIA_MB", "256")) * 1024 * 1024  # Fix page uploads

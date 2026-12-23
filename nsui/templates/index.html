@@ -28,7 +28,7 @@
         <select name="engine">
           <option value="auto">Automatic: Virtual Console look when its template is installed</option>
           <option value="vcinject">vcinject: Virtual Console look, every console</option>
-          <option value="gba2cia">gba2cia: GBA, GB and GBC; patches and banner sound</option>
+          <option value="gba2cia">gba2cia: GBA, GB and GBC; patches</option>
         </select>
       </label>
       <label>Save type
@@ -38,13 +38,25 @@
         <select name="rtc">{% for r in rtcs %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select>
       </label>
       <details>
-        <summary>Optional: icon, banner, banner sound, patch</summary>
+        <summary>Optional: icon, banner, colours, banner sound, patch</summary>
         <p class="hint">Game Boy and Game Boy Color games run in the Goomba Color emulator unless an emulator
           template is installed. Then save type and clock are set for you.</p>
         <label>Icon <input type="file" name="icon" accept="image/*"></label>
         <label>Banner <input type="file" name="banner" accept="image/*"></label>
-        <label>Banner sound (.wav, the first 3 seconds play on the HOME Menu; gba2cia engine)
-          <input type="file" name="sound" accept=".wav,audio/wav"></label>
+        <fieldset>
+          <legend>3D banner colours</legend>
+          <p class="hint">For Virtual Console-look banners. The shapes come from your banner template; the
+            colour is blended over them so shading and logos stay. Leave a box unticked to keep the
+            template's own colour.</p>
+          <label class="check"><input type="checkbox" name="use_frame_colour" value="1"> Console / frame colour
+            <input type="color" name="frame_colour" value="#5a4fcf"></label>
+          <label class="check"><input type="checkbox" name="use_cart_colour" value="1"> Cartridge colour
+            <input type="color" name="cart_colour" value="#3c3c3c"></label>
+        </fieldset>
+        <label>Banner sound (.wav{% if sox %} .mp3 .ogg .flac{% endif %}; the HOME Menu plays 3 seconds)
+          <input type="file" name="sound" accept=".wav,audio/wav{% if sox %},.mp3,.ogg,.flac,audio/*{% endif %}"></label>
+        <label>Sound starts at (seconds into the file)
+          <input type="text" name="sound_start" inputmode="decimal" pattern="[0-9]{1,4}([.][0-9]{1,3})?" maxlength="8" placeholder="0"></label>
         <label>ROM-hack patch (.ips .ups .bps; gba2cia engine, GBA only)
           <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
       </details>

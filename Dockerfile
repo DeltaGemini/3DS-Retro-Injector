@@ -25,7 +25,9 @@ FROM python:3.13-slim-trixie
 
 # Pick up Debian security fixes released after the base image was built.
 # fonts-dejavu-core: vcinject draws the Virtual Console plate text with it.
+# sox (with its MP3 reader): banner sounds given as .mp3, .ogg or .flac are converted with it.
 RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends fonts-dejavu-core \
+       sox libsox-fmt-base libsox-fmt-mp3 \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \

@@ -4,12 +4,12 @@ import struct
 import cia_factory as f
 import pytest
 
-from nsui import banner_fix, cia, lz11
+from nsui import banner_fix, cbmd, cia, lz11
 from nsui.banner_fix import LOCALES
 
 
 def models(banner: bytes) -> dict[int, bytes]:
-    parsed = banner_fix._parse(banner)
+    parsed = cbmd.parse(banner)
     return {slot: lz11.decompress(raw) for slot, raw in parsed.regions.items()}
 
 
@@ -86,7 +86,7 @@ def test_every_slot_gets_its_own_tag():
     assert report.retagged == [c for c in LOCALES if c != "USA_EN"]
     for slot, model in models(fixed).items():
         assert tags(model) == [LOCALES[slot], LOCALES[slot]]
-    before, after = banner_fix._parse(broken), banner_fix._parse(fixed)
+    before, after = cbmd.parse(broken), cbmd.parse(fixed)
     assert after.common == before.common and after.cwav == before.cwav
     assert after.regions[LOCALES.index("USA_EN")] == before.regions[LOCALES.index("USA_EN")]
 

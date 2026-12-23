@@ -15,10 +15,11 @@ Slots without any tag (models that are not plates) are left alone, and so is the
 from __future__ import annotations
 
 import re
-import struct
 from dataclasses import dataclass, field
 
+from nsui import cbmd as cbmd_format
 from nsui import lz11
+from nsui.cbmd import BannerError  # noqa: F401 (part of this module's interface)
 
 # CBMD slot order after the shared model (3dbrew "CBMD").
 LOCALES = (
@@ -28,12 +29,7 @@ LOCALES = (
 # A tag is a whole name ("USA_EN\0", or "USA_EN.Material..." in an animation target), never part of a
 # longer one: official banners name materials "EUR_EN2", "EUR_EN_00" and so on, and those must stay.
 TAG = re.compile(b"(?:" + b"|".join(code.encode() for code in LOCALES) + rb")(?=[\0.])")
-HEADER_SIZE = 0x88
 SLOTS = len(LOCALES)
-
-
-class BannerError(ValueError):
-    pass
 
 
 @dataclass
@@ -63,61 +59,13 @@ class FixReport:
         return "Fixed the banner: " + "; ".join(parts) + "."
 
 
-@dataclass
-class _Cbmd:
-    header: bytes
-    common: bytes  # compressed, as stored
-    regions: dict[int, bytes]  # slot -> compressed, as stored
-    cwav: bytes
-
-
-def _parse(data: bytes) -> _Cbmd:
-    if len(data) < HEADER_SIZE or data[:4] != b"CBMD":
-        raise BannerError("This is not a 3DS banner (no CBMD header).")
-    offsets = struct.unpack_from(f"<{SLOTS + 1}I", data, 0x08)
-    cwav_at = struct.unpack_from("<I", data, 0x84)[0]
-    if not offsets[0]:
-        raise BannerError("The banner has no 3D model.")
-    ends = sorted({o for o in offsets if o} | {cwav_at or len(data), len(data)})
-    if any(o and not HEADER_SIZE <= o < len(data) for o in (*offsets, cwav_at)):
-        raise BannerError("The banner's header points outside the file.")
-
-    def raw(offset: int) -> bytes:
-        return data[offset : next(e for e in ends if e > offset)]
-
-    regions = {i: raw(o) for i, o in enumerate(offsets[1:]) if o}
-    return _Cbmd(data[:HEADER_SIZE], raw(offsets[0]), regions, data[cwav_at:] if cwav_at else b"")
-
-
-def _build(cbmd: _Cbmd) -> bytes:
-    header = bytearray(cbmd.header)
-    header[0x08 : 0x08 + 4 * (SLOTS + 1)] = bytes(4 * (SLOTS + 1))
-    header[0x84:0x88] = bytes(4)
-    body = bytearray()
-
-    def add(chunk: bytes) -> int:
-        body.extend(b"\0" * (-len(body) % 4))
-        offset = HEADER_SIZE + len(body)
-        body.extend(chunk)
-        return offset
-
-    struct.pack_into("<I", header, 0x08, add(cbmd.common))
-    for slot in sorted(cbmd.regions):
-        struct.pack_into("<I", header, 0x0C + 4 * slot, add(cbmd.regions[slot]))
-    if cbmd.cwav:
-        body.extend(b"\0" * (-len(body) % 0x10))
-        struct.pack_into("<I", header, 0x84, HEADER_SIZE + len(body))
-        body.extend(cbmd.cwav)
-    return bytes(header + body)
-
-
 def _language(code: str) -> str:
     return code.split("_")[1]
 
 
 def fix_banner(data: bytes) -> tuple[bytes, FixReport]:
     """Return (banner, report). The banner is returned unchanged when nothing needed fixing."""
-    cbmd = _parse(data)
+    cbmd = cbmd_format.parse(data)
     try:
         models = {slot: lz11.decompress(raw) for slot, raw in cbmd.regions.items()}
     except lz11.LZ11Error as exc:
@@ -144,7 +92,7 @@ def fix_banner(data: bytes) -> tuple[bytes, FixReport]:
 
     if not report.changed:
         return data, report
-    return _build(cbmd), report
+    return cbmd_format.build(cbmd), report
 
 
 def fix_cia(data: bytes) -> tuple[bytes, FixReport]:
