@@ -21,6 +21,7 @@ import io
 import json
 import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -194,6 +195,7 @@ class RetroManager:
         self.pin = pin
         self._cookie = ""
         self._lock = threading.Lock()
+        self._lists: dict[str, tuple[float, object]] = {}  # path -> (when, parsed answer)
 
     def _request(self, path: str, body: dict | None = None, retry: bool = True) -> tuple[bytes, str]:
         data = json.dumps(body).encode() if body is not None else None
@@ -249,13 +251,30 @@ class RetroManager:
             )
         return data
 
+    LIST_SECONDS = 300.0  # system and game lists are kept this long: each ROM chosen would fetch them
+
+    def _kept(self, path: str, make):
+        now = time.monotonic()
+        with self._lock:
+            hit = self._lists.get(path)
+            if hit and now - hit[0] < self.LIST_SECONDS:
+                return hit[1]
+        value = make()
+        with self._lock:
+            self._lists[path] = (now, value)
+        return value
+
     def systems(self) -> list[str]:
-        return [
-            str(s.get("name", "")) for s in self._json("/api/systems").get("systems", []) if s.get("name")
-        ]
+        return self._kept(
+            "/api/systems",
+            lambda: [
+                str(s.get("name", "")) for s in self._json("/api/systems").get("systems", []) if s.get("name")
+            ],
+        )
 
     def games(self, system: str) -> list[dict]:
-        return list(self._json(f"/api/systems/{urllib.parse.quote(system)}/games").get("games", []))
+        path = f"/api/systems/{urllib.parse.quote(system)}/games"
+        return self._kept(path, lambda: list(self._json(path).get("games", [])))
 
     def media(self, path: str) -> bytes:
         quoted = "/".join(urllib.parse.quote(part) for part in path.split("/"))

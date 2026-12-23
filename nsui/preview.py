@@ -57,10 +57,12 @@ def recoloured(key: str, model: bytes, system: str, frame: RGB | None, cart: RGB
         return model
 
     def make() -> bytes:
+        pixels: dict = {}
         try:
-            return banner_look.recolour_model(model, system, frame, cart)[0]
+            out = banner_look.recolour_model(model, system, frame, cart, pixels)[0]
         except (cgfx.CgfxError, texture.TextureError):
             return model
+        return Recoloured(out, pixels)  # no ETC1 encoding: the preview only needs the pixels
 
     return _cached(("look", key, system, frame, cart), make)
 
@@ -107,7 +109,19 @@ def scene(key: str, model: bytes) -> dict:
     }
 
 
+class Recoloured(bytes):
+    """A model whose recoloured textures are kept as pixels (``pixels``: {name: (px, width, height)})."""
+
+    def __new__(cls, data: bytes, pixels: dict):
+        obj = super().__new__(cls, data)
+        obj.pixels = pixels
+        return obj
+
+
 def _texture_pixels(model: bytes, name: str) -> tuple[list, int, int]:
+    done = getattr(model, "pixels", {}).get(name)
+    if done is not None:
+        return done
     for t in cgfx.textures(model):
         if t.name == name:
             if t.fmt not in texture.SUPPORTED:

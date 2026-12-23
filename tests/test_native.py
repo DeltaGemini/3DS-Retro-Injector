@@ -88,3 +88,17 @@ def test_wrapper_refuses_a_missing_look(capsys, tmp_path):
 
     assert vcinject_ext.main(["build", "x.sfc", "--look", f"snes:{tmp_path / 'gone.bin'}"]) == 2
     assert "--look" in capsys.readouterr().err
+
+
+def test_vcinject_info_is_cached_for_pages_but_fresh_for_builds(fake_vcinject, monkeypatch):
+    vc.forget_info()
+    calls = []
+    real = vc._info
+    monkeypatch.setattr(vc, "_info", lambda: calls.append(1) or real())
+    first = vc.info()
+    assert vc.info() == first and len(calls) == 1  # a page load later: no new process
+    (fake_vcinject / "look").write_text("x")
+    assert vc.has_look() and len(calls) == 2  # a build always asks afresh
+    vc._run(["setup"], 30)  # anything else the app runs clears it
+    vc.info()
+    assert len(calls) == 3
