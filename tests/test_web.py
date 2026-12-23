@@ -457,3 +457,29 @@ def test_static_links_change_with_the_files(client, tmp_path, monkeypatch):
     os.utime(static / "style.css", (1, 1))
     assert web.asset("style.css") != first
     assert web.asset("gone.css") == "/static/gone.css"
+
+
+def test_hashed_files_are_cached_and_text_is_compressed(client):
+    page = client.get("/", headers={"accept-encoding": "gzip"})
+    assert page.headers.get("content-encoding") == "gzip"
+    import re
+
+    css = re.search(r'href="(/static/style\.css\?v=[0-9a-f]+)"', page.text).group(1)
+    r = client.get(css, headers={"accept-encoding": "gzip"})
+    assert "immutable" in r.headers["cache-control"] and r.headers.get("content-encoding") == "gzip"
+    assert "immutable" not in client.get("/static/style.css").headers.get("cache-control", "")
+
+
+def test_downloads_and_pictures_are_never_compressed(client, kept):
+    from nsui import builds
+
+    builds.keep("Game", b"\0" * 5000)
+    r = client.get("/builds/Game.cia", headers={"accept-encoding": "gzip"})
+    assert r.status_code == 200 and "content-encoding" not in r.headers
+    assert int(r.headers["content-length"]) == 5000
+
+
+def test_oversized_uploads_are_read_only_past_the_limit(client):
+    big = b"\0" * (32 * 1024 * 1024 + 10)
+    r = client.post("/build", files={"rom": ("g.gba", big, "x")})
+    assert r.status_code == 400 and "32 MiB" in r.text

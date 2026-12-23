@@ -70,7 +70,39 @@ async def security_headers(request: Request, call_next):
         "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith("/static/") and request.query_params.get("v"):
+        # asset() links carry a hash of the file: that address never changes content
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
+
+
+class TextGZip:
+    """Gzip pages, scripts, styles and JSON. Never .cia downloads or pictures: compressing them costs the
+    NAS CPU for nothing, and FBI wants the plain file (with its length) for Remote Install."""
+
+    BINARY_PREFIXES = ("/builds/", "/art/image")
+    BINARY_SUFFIXES = (".png", ".cia")
+
+    def __init__(self, app):
+        from starlette.middleware.gzip import GZipMiddleware
+
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=1024)
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if (
+            scope["type"] == "http"
+            and scope.get("method") == "GET"
+            and not path.startswith(self.BINARY_PREFIXES)
+            and not path.endswith(self.BINARY_SUFFIXES)
+        ):
+            await self.gzip(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(TextGZip)
 
 
 THEME_COOKIE = "theme"
@@ -453,7 +485,7 @@ async def templates_add(
     files: list[UploadFile] = File(default_factory=list),
 ):
     try:
-        uploads = [(f.filename or "", await f.read()) for f in files if f.filename]
+        uploads = [(f.filename or "", await f.read(vc.MAX_DONOR_BYTES + 1)) for f in files if f.filename]
         if kind == "derive":
             out = await run_in_threadpool(vc.derive_looks)
         else:
@@ -468,7 +500,7 @@ async def templates_add(
 async def models_add(request: Request, name: str = Form(""), file: UploadFile = File(...)):
     """Keep the 3D banner of an uploaded title as a banner model."""
     try:
-        data = await file.read()
+        data = await file.read(vc.MAX_DONOR_BYTES + 1)
         if not data or len(data) > vc.MAX_DONOR_BYTES:
             raise BuildError("The file is empty or larger than 64 MiB.")
         model = await run_in_threadpool(models.add, name.strip(), file.filename or "", data)
@@ -642,10 +674,12 @@ def preview_gba_screen(colour: str = "keep", brightness: int = 100):
 # --- build ---------------------------------------------------------------------------------------
 
 
-async def _read(up: UploadFile | None) -> Upload | None:
+async def _read(up: UploadFile | None, limit: int | None = None) -> Upload | None:
+    """An uploaded file, read up to one byte past ``limit`` (default: the 8 MiB for pictures, patches
+    and sounds), so an oversized one is refused by the size check without being held in memory."""
     if up is None or not up.filename:
         return None
-    return Upload(up.filename, await up.read())
+    return Upload(up.filename, await up.read((limit or settings.max_aux_bytes) + 1))
 
 
 def _result_context(
@@ -783,7 +817,7 @@ async def build(
     form = await request.form()
     stored = await run_in_threadpool(library.files, project) if project else {}
     ups = {
-        "rom": await _read(rom),
+        "rom": await _read(rom, settings.max_rom_bytes),
         "patch": await _read(patch),
         "icon": await _read(icon),
         "banner": await _read(banner),
@@ -1019,7 +1053,7 @@ def _fix_upload(name: str, data: bytes) -> tuple[bytes, banner_fix.FixReport]:
 async def fix(request: Request, cia: UploadFile = File(...)):
     name = cia.filename or ""
     try:
-        fixed, report = await run_in_threadpool(_fix_upload, name, await cia.read())
+        fixed, report = await run_in_threadpool(_fix_upload, name, await cia.read(settings.max_cia_bytes + 1))
     except BuildError as exc:
         return _page(request, "fix.html", {"error": str(exc)}, status_code=400, active="fix")
     if not report.changed:

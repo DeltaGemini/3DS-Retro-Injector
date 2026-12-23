@@ -8,6 +8,7 @@ a little-endian 64-bit word (ETC1A4: preceded by 64 bits of 4-bit alpha).
 
 from __future__ import annotations
 
+import functools
 import struct
 
 Pixel = tuple[int, int, int, int]
@@ -150,17 +151,26 @@ def _etc_decode_block(word: int) -> list[list[tuple[int, int, int]]]:
 
 
 def _etc_half_error(pixels, base, table) -> tuple[int, list[int]]:
+    """Squared error of the best modifier for each pixel, and those modifiers (the first on a tie)."""
+    b0, b1, b2 = base
+    cands = [(_clamp(b0 + m), _clamp(b1 + m), _clamp(b2 + m)) for m in _etc_modifiers(table)]
     total, picks = 0, []
-    mods = _etc_modifiers(table)
     for p in pixels:
+        p0, p1, p2 = p[0], p[1], p[2]
         best, best_i = None, 0
-        for idx, m in enumerate(mods):
-            e = sum((_clamp(c + m) - pc) ** 2 for c, pc in zip(base, p, strict=False))
+        for idx, (c0, c1, c2) in enumerate(cands):
+            e = (c0 - p0) * (c0 - p0) + (c1 - p1) * (c1 - p1) + (c2 - p2) * (c2 - p2)
             if best is None or e < best:
                 best, best_i = e, idx
         total += best
         picks.append(best_i)
     return total, picks
+
+
+@functools.lru_cache(maxsize=4096)
+def _etc_encode_flat(flat: tuple) -> int:
+    """_etc_encode_block for 16 RGB pixels, row by row. Banners repeat blocks (flat colour, edges)."""
+    return _etc_encode_block([list(flat[y * 4 : y * 4 + 4]) for y in range(4)])
 
 
 def _etc_encode_block(block: list[list[tuple[int, int, int]]]) -> int:
@@ -269,8 +279,8 @@ def encode_level(px: list[Pixel], fmt: str, width: int, height: int) -> bytes:
                             for y in range(4):
                                 alpha |= _q(block[y][x][3], 4) << (4 * (x * 4 + y))
                         out += struct.pack("<Q", alpha)
-                    rgb = [[p[:3] for p in row] for row in block]
-                    out += struct.pack("<Q", _etc_encode_block(rgb))
+                    flat = tuple(p[:3] for row in block for p in row)
+                    out += struct.pack("<Q", _etc_encode_flat(flat))
         return bytes(out)
     if fmt in ("L4", "A4"):
         for ty in range(0, height, 8):

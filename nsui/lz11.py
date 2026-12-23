@@ -101,6 +101,12 @@ def compress(data: bytes) -> bytes:
                     if disp > WINDOW:
                         break
                     length = MIN_MATCH
+                    # compare 16 bytes at a time while they match, then byte by byte (same result)
+                    while (
+                        length + 16 <= limit
+                        and data[cand + length : cand + length + 16] == data[pos + length : pos + length + 16]
+                    ):
+                        length += 16
                     while length < limit and data[cand + length] == data[pos + length]:
                         length += 1
                     if length > best_len:
@@ -123,8 +129,9 @@ def compress(data: bytes) -> bytes:
                 else:
                     n = best_len - 0x111
                     out += bytes([0x10 | n >> 12, n >> 4 & 0xFF, (n & 0xF) << 4 | d >> 8, d & 0xFF])
-                for p in range(pos, pos + best_len):
-                    remember(p)
+                setdefault = heads.setdefault
+                for p in range(pos, min(pos + best_len, size - MIN_MATCH + 1)):  # remember() inlined
+                    setdefault(data[p : p + MIN_MATCH], []).append(p)
                 pos += best_len
             else:
                 remember(pos)

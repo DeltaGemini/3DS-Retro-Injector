@@ -145,7 +145,11 @@ def ring_mask(px: list, width: int, height: int) -> list[bool] | None:
     return mask
 
 
-def _repaint(model: bytearray, tex: cgfx.Texture, colour: RGB, ring: bool = False) -> bool:
+def _repaint(
+    model: bytearray, tex: cgfx.Texture, colour: RGB, ring: bool = False, pixels: dict | None = None
+) -> bool:
+    """Recolour one texture in ``model``. With ``pixels`` (previews), the recoloured pixels go there as
+    {name: (px, width, height)} and the slow ETC1 encoding is skipped; ``model`` stays as it is."""
     if tex.fmt not in texture.SUPPORTED:
         return False
     if texture.levels_size(tex.fmt, tex.width, tex.height, tex.levels) != tex.size:
@@ -158,6 +162,9 @@ def _repaint(model: bytearray, tex: cgfx.Texture, colour: RGB, ring: bool = Fals
         if mask is None:
             return False
     px = recolour(px, colour, mask)
+    if pixels is not None:
+        pixels[tex.name] = (px, tex.width, tex.height)
+        return True
     model[tex.data_at : tex.data_at + tex.size] = texture.encode_with_mipmaps(
         px, tex.fmt, tex.width, tex.height, tex.levels
     )
@@ -169,8 +176,10 @@ def _hex(c: RGB) -> str:
 
 
 def recolour_model(
-    model: bytes, system: str, frame: RGB | None, cart: RGB | None
+    model: bytes, system: str, frame: RGB | None, cart: RGB | None, pixels: dict | None = None
 ) -> tuple[bytes, LookReport]:
+    """The model in the chosen colours. ``pixels``: see _repaint (textures left as they are, their new
+    pixels returned in it; material colours are still set in the model)."""
     report = LookReport()
     out = bytearray(model)
     textures = {t.name: t for t in cgfx.textures(model)}
@@ -182,7 +191,7 @@ def recolour_model(
         ("COMMON3", shell, False),
         ("COMMON1", frame, True),
     ):
-        if colour is not None and name in textures and _repaint(out, textures[name], colour, ring):
+        if colour is not None and name in textures and _repaint(out, textures[name], colour, ring, pixels):
             if colour is cart and name == "COMMON3":
                 did_cart = True
             else:

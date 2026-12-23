@@ -11,6 +11,8 @@ import json
 import re
 import subprocess
 import sys
+import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -68,6 +70,8 @@ def _command() -> list[str]:
 
 
 def _run(args: list[str], timeout: int, data_dir: str | None = None) -> subprocess.CompletedProcess:
+    if args[:1] != ["info"]:
+        forget_info()  # setup, a build (it may download the GBA template), ...: templates may change
     try:
         return proc.run([*_command(), *args], timeout, env=_env(data_dir))
     except FileNotFoundError as exc:
@@ -81,8 +85,32 @@ def _clean(text: str, work: Path | None = None) -> str:
     return re.sub(r"\x1b\[[0-9;]*m", "", text).strip()
 
 
-def info() -> dict[str, str]:
-    """`vcinject info` as {item: status}. Empty if the tool is missing or fails."""
+INFO_SECONDS = 30.0  # how long `vcinject info` is trusted; anything this app runs clears it at once
+_INFO: dict[tuple, tuple[float, dict[str, str]]] = {}
+_INFO_LOCK = threading.Lock()
+
+
+def forget_info() -> None:
+    with _INFO_LOCK:
+        _INFO.clear()
+
+
+def info(fresh: bool = False) -> dict[str, str]:
+    """`vcinject info` as {item: status}, kept for INFO_SECONDS (pages ask on every load, and each ask
+    starts a process). Empty if the tool is missing or fails."""
+    key = (settings.vcinject, settings.vc_data_dir)
+    with _INFO_LOCK:
+        hit = _INFO.get(key)
+        if hit and not fresh and time.monotonic() - hit[0] < INFO_SECONDS:
+            return dict(hit[1])
+    rows = _info()
+    if rows:
+        with _INFO_LOCK:
+            _INFO[key] = (time.monotonic(), rows)
+    return dict(rows)
+
+
+def _info() -> dict[str, str]:
     try:
         done = _run(["info"], 30)
     except BuildError:
@@ -123,11 +151,13 @@ def nes_vc_ready() -> bool:
 
 
 def has_look() -> bool:
-    return _ok(info().get("VC look"))
+    """For a build's engine choice: asked afresh (a template copied in by hand counts at once)."""
+    return _ok(info(fresh=True).get("VC look"))
 
 
 def system_ready(system: str) -> bool:
-    return readiness().get(system, {}).get("emulator", False)
+    """For a build's engine choice: asked afresh, like has_look."""
+    return readiness(info(fresh=True)).get(system, {}).get("emulator", False)
 
 
 def ensure_gba_template() -> None:

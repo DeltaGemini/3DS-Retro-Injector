@@ -254,3 +254,16 @@ def test_checksum_match_fills_the_game_details(rm, monkeypatch):
 def test_a_guess_fills_nothing(rm):
     found = artwork.find("gba", "", "metroid", "")
     assert not found.exact and found.to_dict()["game"] == {}
+
+
+def test_retromanager_lists_are_kept_a_while(rm, monkeypatch):
+    client = artwork.retromanager()
+    seen = []
+    real = client._json
+    monkeypatch.setattr(client, "_json", lambda path: seen.append(path) or real(path))
+    artwork.find("gba", "Metroid Fusion (USA).gba", "", "")
+    artwork.find("gba", "Metroid Fusion (USA).gba", "", "")
+    assert len(seen) == 2  # systems and the console's games, once each
+    monkeypatch.setattr(client, "LIST_SECONDS", 0.0)
+    artwork.find("gba", "Metroid Fusion (USA).gba", "", "")
+    assert len(seen) == 4
