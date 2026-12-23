@@ -388,6 +388,137 @@ function setupBuild() {
   });
 
   setupSound(form);
+  setupArt(form, () => system, (ref) => {
+    if (icon.files[0]) return;
+    if (ref) { iconImg.src = `/art/image?ref=${encodeURIComponent(ref)}`; iconImg.hidden = false; iconNone.hidden = true; }
+    else { iconImg.hidden = true; iconNone.hidden = false; }
+  });
+}
+
+/* ---------- pictures: RetroManager first, then libretro by the ROM's checksum ---------- */
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return ((c ^ 0xffffffff) >>> 0).toString(16).toUpperCase().padStart(8, "0");
+}
+
+// The checksum No-Intro lists: without an iNES header (NES) or a copier header (SNES)
+function romCrc(buf, system) {
+  let bytes = new Uint8Array(buf);
+  if (system === "nes" && bytes[0] === 0x4e && bytes[1] === 0x45 && bytes[2] === 0x53 && bytes[3] === 0x1a) bytes = bytes.subarray(16);
+  else if (system === "snes" && bytes.length % 1024 === 512) bytes = bytes.subarray(512);
+  return crc32(bytes);
+}
+
+function setupArt(form, getSystem, onIcon) {
+  const box = $("[data-art]", form);
+  if (!box || !box.hasAttribute("data-art-ready")) return;
+  const grid = $("[data-art-grid]", box), status = $("[data-art-status]", box), again = $("[data-art-find]", box);
+  const slots = { banner: $("[data-art-banner]", box), icon: $("[data-art-icon]", box) };
+  const rom = $("[data-rom]", form), title = $("[data-title]", form), project = $("input[name=project]", form);
+  let crc = "", seq = 0;
+
+  const mark = () => {
+    $$(".art-card", grid).forEach((card) => {
+      for (const slot of ["banner", "icon"]) {
+        const on = slots[slot].value === card.dataset.ref;
+        const b = $(`[data-slot=${slot}]`, card);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        card.classList.toggle(`is-${slot}`, on);
+      }
+    });
+    onIcon(slots.icon.value);
+  };
+  const card = (p) => {
+    const el = document.createElement("div");
+    el.className = "art-card";
+    el.dataset.ref = p.ref;
+    const img = document.createElement("img");
+    img.src = `/art/image?ref=${encodeURIComponent(p.ref)}`;
+    img.alt = `${p.label} from ${p.source}`; img.loading = "lazy";
+    img.addEventListener("error", () => el.remove(), { once: true });  // a kind the game has no picture of
+    const cap = document.createElement("div");
+    cap.className = "art-cap";
+    cap.textContent = `${p.label} · ${p.source}`;
+    const row = document.createElement("div");
+    row.className = "art-use";
+    for (const [slot, text] of [["banner", "Banner"], ["icon", "Icon"]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-small"; b.dataset.slot = slot; b.textContent = text;
+      b.addEventListener("click", () => {
+        slots[slot].value = slots[slot].value === p.ref ? "" : p.ref;
+        mark();
+      });
+      row.append(b);
+    }
+    el.append(img, cap, row);
+    return el;
+  };
+  const describe = (ref) => {
+    const lr = ref.match(/^lr:([^:]+):[^:]+:(.*)$/);
+    if (lr) return { ref, label: lr[1].replace("Named_", "").replace(/s$/, ""), source: "libretro" };
+    return { ref, label: ref.split("/")[1] || "Picture", source: "RetroManager" };
+  };
+
+  async function look() {
+    const mine = ++seq;
+    const sys = getSystem();
+    const params = new URLSearchParams({ system: sys, title: title.value.trim() });
+    const f = rom.files[0];
+    if (f) {
+      params.set("rom", f.name);
+      if (f.size <= 64 * 1048576) {
+        status.textContent = "Working out the ROM's checksum…";
+        crc = romCrc(await f.arrayBuffer(), sys);
+        params.set("crc", crc);
+      }
+    } else if (project) params.set("project", project.value);
+    else return;
+    status.textContent = "Looking for pictures…";
+    let found;
+    try {
+      const r = await fetch(`/art/find?${params}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      found = await r.json();
+    } catch (e) {
+      if (mine === seq) status.textContent = `The picture lookup failed (${e.message}). Choose files below.`;
+      return;
+    }
+    if (mine !== seq) return;
+    const refs = new Set(found.pictures.map((p) => p.ref));
+    const kept = [slots.banner.value, slots.icon.value].filter((r) => r && !refs.has(r)).map(describe);
+    grid.replaceChildren(...[...found.pictures, ...kept].map(card));
+    if (found.exact) {
+      if (!slots.banner.value && found.banner) slots.banner.value = found.banner;
+      if (!slots.icon.value && found.icon) slots.icon.value = found.icon;
+    }
+    const notes = (found.notes || []).join(" ");
+    status.textContent = found.pictures.length
+      ? `${found.matched}.${found.exact ? "" : " Not sure it's the same game: pick only if it is."} ${notes}`
+      : `No pictures found. ${notes}`;
+    again.hidden = false;
+    mark();
+  }
+
+  rom.addEventListener("change", () => { slots.banner.value = ""; slots.icon.value = ""; look(); });
+  again.addEventListener("click", look);
+  if (project || slots.banner.value || slots.icon.value) {
+    const pre = [slots.banner.value, slots.icon.value].filter(Boolean);
+    grid.replaceChildren(...[...new Set(pre)].map((r) => card(describe(r))));
+    mark();
+    if (project) look();
+  }
 }
 
 /* ---------- banner sound: waveform, 3-second window, play ---------- */

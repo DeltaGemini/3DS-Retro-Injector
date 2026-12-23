@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nsui import (
     __version__,
+    artwork,
     banner_fix,
     banner_look,
     builds,
@@ -116,9 +117,17 @@ FORM_DEFAULTS = {
     "fw_settings": "",
     "fw_core": "",
     "version": "",
+    "banner_art": "",  # a picture chosen in the picker (see nsui.artwork)
+    "icon_art": "",
 }
 FLAGS = ("sleep_patch", "online", "hide_activity")  # tick boxes the form remembers
-LONG_FIELDS = {"fw_settings": 4000, "fw_core": 4000, "fw_buttons_custom": 200}
+LONG_FIELDS = {
+    "fw_settings": 4000,
+    "fw_core": 4000,
+    "fw_buttons_custom": 200,
+    "banner_art": 420,
+    "icon_art": 420,
+}
 
 
 def _values(query) -> dict:
@@ -326,6 +335,8 @@ def _form_context(error: str | None = None, query=None) -> dict:
         "advanced_summary": "Save detected · clock detected · title ID from the ROM · no patch",
         "consoles": ui.consoles(ready, default_map),
         "retroarch_count": len(forwarders.CONSOLES),
+        "art_ready": bool(artwork.settings.retromanager_url) or artwork.settings.online_art,
+        "retromanager": bool(artwork.settings.retromanager_url),
         "output_dir": settings.output_dir,
     }
 
@@ -622,6 +633,8 @@ async def build(
     reset_combo: str = Form(gba_sleep.DEFAULT_RESET),  # sent empty = no reset combo
     version: str = Form(""),
     hide_activity: str = Form(""),
+    banner_art: str = Form(""),
+    icon_art: str = Form(""),
     project: str = Form(""),  # a library project: files not chosen afresh come from it
     keep_project: str = Form(""),  # save (or update) the project in the library
 ):
@@ -650,6 +663,13 @@ async def build(
     }
     use = {slot: ups[slot] or stored.get(slot) for slot in ups}
     try:
+        for slot, ref in (("banner", banner_art), ("icon", icon_art)):
+            if ref and not ups[slot]:  # a file chosen now wins; a picked picture beats a stored file
+                try:
+                    data = await run_in_threadpool(artwork.fetch, ref)
+                except artwork.ArtError as exc:
+                    raise BuildError(f"The chosen {slot} picture: {exc}") from exc
+                use[slot] = Upload(f"{slot}.png", data)
         rom_up = use["rom"]
         if rom_up is None:
             raise BuildError("Choose a ROM.")
@@ -740,6 +760,29 @@ async def build(
     context["library_note"] = library_note
     context["library_id"] = kept_as
     return _page(request, "result.html", context, active="build")
+
+
+@app.get("/art/find")
+def art_find(system: str = "", rom: str = "", title: str = "", crc: str = "", project: str = ""):
+    """Pictures for the game: RetroManager's, else libretro's by the ROM's checksum (see nsui.artwork)."""
+    if system not in vc.SYSTEM_NAMES:
+        raise HTTPException(400, "Unknown console.")
+    if project and not crc:
+        stored = library.files(project).get("rom")
+        if stored is not None:
+            rom = rom or stored.name
+            crc = artwork.crc_of(system, stored.data)
+    found = artwork.find(system, rom[:200], title[:120], crc[:8])
+    return JSONResponse(found.to_dict(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/art/image")
+def art_image(ref: str):
+    try:
+        png = artwork.thumbnail(ref)
+    except artwork.ArtError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/library", response_class=HTMLResponse)

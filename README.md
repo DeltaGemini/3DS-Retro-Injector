@@ -54,7 +54,26 @@ If you add several NES titles, the last one added is used.
   with "the SD card was removed" when installed with FBI, because it expects save data the eShop
   creates; the NES emulator is the same family and may do the same. If it does, use the emulator inject.
 
-### Version and Activity Log
+### Pictures from RetroManager, or by checksum
+
+Choose a ROM and the build page looks its pictures up and shows them under **Pictures**: click
+**Banner** or **Icon** on one to use it (a file chosen under *Long title, icon and banner pictures*
+still wins).
+
+1. **RetroManager** first, when `RETRO_RETROMANAGER_URL` is set: its API's list of the console's games,
+   matched by ROM file name, then by title, with the pictures RetroManager already has (title screen,
+   box art, screenshot, cartridge, logo, fan art). With RetroManager's login on, set
+   `RETRO_RETROMANAGER_PROFILE` (and `RETRO_RETROMANAGER_PIN` for an admin profile).
+2. **By checksum** otherwise: the browser works out the ROM's CRC32 (the ROM isn't uploaded for this),
+   which is matched in libretro's No-Intro list for the console; the pictures come from libretro's
+   thumbnails by that release name. Only the name leaves the server. `RETRO_ONLINE_ART=0` turns this
+   off.
+
+A match by file name or checksum picks the title screen for the banner and the box art for the icon
+for you; a match by title only offers them. Pictures pass through this server, so RetroManager's
+address and sign-in never reach the browser.
+
+## Version and Activity Log
 
 Under **Advanced**, *Version* sets the title's version (major.minor.micro, up to 63.63.15) that FBI
 and the HOME Menu show; a higher version lets FBI install a rebuild over the old one. *Hide from the

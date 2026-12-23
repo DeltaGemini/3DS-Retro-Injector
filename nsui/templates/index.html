@@ -39,12 +39,21 @@
           <label class="lbl">Plate language
             <select class="in" name="plate_lang">{% for l in langs %}<option value="{{ l }}" {% if l == v.plate_lang %}selected{% endif %}>{{ lang_names.get(l, l) }}</option>{% endfor %}</select></label>
         </div>
+        <div class="art-pick" data-art {% if art_ready %}data-art-ready{% endif %}>
+          <div class="art-head"><strong>Pictures</strong>
+            <span class="hint" data-art-status>{% if art_ready %}Choose a ROM and its pictures are looked up{% if retromanager %} in RetroManager, then{% endif %} by its checksum.{% else %}Picture lookup is off. Choose files below.{% endif %}</span>
+            <button class="btn btn-small push" type="button" data-art-find hidden>Look again</button></div>
+          <div class="art-grid" data-art-grid></div>
+          <input type="hidden" name="banner_art" value="{{ v.banner_art }}" data-art-banner>
+          <input type="hidden" name="icon_art" value="{{ v.icon_art }}" data-art-icon>
+          {% if v.banner_art or v.icon_art %}<p class="hint js-hide">Pictures chosen earlier are kept.</p>{% endif %}
+        </div>
         <details class="more">
           <summary>Long title, icon and banner pictures</summary>
           <div class="grid2">
             <label class="lbl">Long title
               <input class="in" type="text" name="long_title" maxlength="64" placeholder="Same as the title" value="{{ v.long_title }}"></label>
-            <label class="lbl">Icon picture
+            <label class="lbl">Icon picture (a file here beats a picked one)
               <input class="in" type="file" name="icon" accept="image/*" data-icon></label>
             <label class="lbl">Banner picture (the screen in the 3D banner)
               <input class="in" type="file" name="banner" accept="image/*"></label>
