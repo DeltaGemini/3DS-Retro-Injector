@@ -115,7 +115,9 @@ FORM_DEFAULTS = {
     "fw_buttons_custom": "",
     "fw_settings": "",
     "fw_core": "",
+    "version": "",
 }
+FLAGS = ("sleep_patch", "online", "hide_activity")  # tick boxes the form remembers
 LONG_FIELDS = {"fw_settings": 4000, "fw_core": 4000, "fw_buttons_custom": 200}
 
 
@@ -128,6 +130,7 @@ def _values(query) -> dict:
     v["lid_buttons"] = query.getlist("lid_buttons") if hasattr(query, "getlist") else []
     v["sleep_patch"] = bool(query.get("sleep_patch"))
     v["online"] = bool(query.get("online"))
+    v["hide_activity"] = bool(query.get("hide_activity"))
     if not v["gba_brightness"].isdigit() or not 10 <= int(v["gba_brightness"]) <= 100:
         v["gba_brightness"] = "100"
     if v["gba_colour"] not in dict((k, 1) for k, _n, _d in ui.GBA_COLOURS):
@@ -548,7 +551,7 @@ def _result_context(
     fixed = next(
         (line for line in log.splitlines() if line.startswith(("Fixed the banner", "The banner's plate"))), ""
     )
-    rebuild_query = _form_query(v, v["lid_buttons"], [f for f in ("sleep_patch", "online") if v[f]])
+    rebuild_query = _form_query(v, v["lid_buttons"], [f for f in FLAGS if v[f]])
     return {
         "name": name,
         "saved": saved,
@@ -617,6 +620,8 @@ async def build(
     sleep_combo: str = Form(gba_sleep.DEFAULT_SLEEP),
     wake_combo: str = Form(gba_sleep.DEFAULT_WAKE),
     reset_combo: str = Form(gba_sleep.DEFAULT_RESET),  # sent empty = no reset combo
+    version: str = Form(""),
+    hide_activity: str = Form(""),
     project: str = Form(""),  # a library project: files not chosen afresh come from it
     keep_project: str = Form(""),  # save (or update) the project in the library
 ):
@@ -689,6 +694,8 @@ async def build(
                 sleep_combo=sleep_combo.strip() or gba_sleep.DEFAULT_SLEEP,
                 wake_combo=wake_combo.strip() or gba_sleep.DEFAULT_WAKE,
                 reset_combo=reset_combo.strip(),
+                version=version.strip(),
+                hide_activity=bool(hide_activity),
             ),
             use["patch"],
             use["icon"],
@@ -704,7 +711,7 @@ async def build(
     if keep_project:
         v = _values(form)
         system = vc.SYSTEM_BY_SUFFIX.get(Path(rom_up.name).suffix.lower(), "gba")
-        flags = [f for f in ("sleep_patch", "online") if v[f]]
+        flags = [f for f in FLAGS if v[f]]
         try:
             kept_as = await run_in_threadpool(
                 library.save,

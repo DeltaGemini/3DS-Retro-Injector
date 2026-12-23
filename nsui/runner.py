@@ -19,6 +19,7 @@ from nsui import (
     gba_footer,
     gba_sleep,
     models,
+    title_meta,
     vc,
     vc_config,
 )
@@ -80,6 +81,8 @@ class Options:
     sleep_combo: str = gba_sleep.DEFAULT_SLEEP
     wake_combo: str = gba_sleep.DEFAULT_WAKE
     reset_combo: str = gba_sleep.DEFAULT_RESET  # empty = no reset combo
+    version: str = ""  # major.minor.micro; empty = keep the build's
+    hide_activity: bool = False  # don't record play time in the Activity Log
 
     def validate(self) -> None:
         if self.mode not in MODES or self.save not in SAVES or self.rtc not in RTCS:
@@ -92,6 +95,7 @@ class Options:
             raise BuildError("Unknown NES emulator.")
         self.vc_settings()
         self.forwarder_options()
+        self.title_version()
         if self.released and not re.fullmatch(r"\d{4}", self.released):
             raise BuildError("The release year must be four digits.")
         if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
@@ -155,6 +159,12 @@ class Options:
                 vc_config.parse_clip(self.nes_clip),
             )
         except vc_config.VcConfigError as exc:
+            raise BuildError(str(exc)) from exc
+
+    def title_version(self) -> int | None:
+        try:
+            return title_meta.parse_version(self.version)
+        except title_meta.TitleMetaError as exc:
             raise BuildError(str(exc)) from exc
 
     def sleep_combos(self) -> gba_sleep.Combos:
@@ -274,7 +284,8 @@ def build_cia(
             gba_note = ""  # GB/GBC on the real Game Boy emulator: nothing to set, nothing to report
     cia, look_note = banner_look.apply_to_built_cia(cia, system, look)
     cia, note = banner_fix.fix_built_cia(cia)
-    return stem, cia, "\n".join(x for x in (sleep_note, log, gba_note, look_note, note) if x)
+    cia, meta_note = title_meta.apply(cia, opts.title_version(), opts.hide_activity)
+    return stem, cia, "\n".join(x for x in (sleep_note, log, gba_note, look_note, note, meta_note) if x)
 
 
 def _sleep_patch(rom: Upload, system: str, opts: Options, patch: Upload | None) -> tuple[Upload, str]:

@@ -288,7 +288,10 @@
             <input class="in" type="text" name="title_id" maxlength="16" placeholder="Derived from the ROM" value="{{ v.title_id }}"></label>
           <label class="lbl">Product code
             <input class="in" type="text" name="product_code" maxlength="16" placeholder="CTR-N-ABCD" value="{{ v.product_code }}"></label>
+          <label class="lbl">Version (major.minor.micro)
+            <input class="in" type="text" name="version" maxlength="8" placeholder="Keep the build's (usually 0.0.0)" pattern="\d{1,2}\.\d{1,2}(\.\d{1,2})?" value="{{ v.version }}"></label>
         </div>
+        <label class="check"><input type="checkbox" name="hide_activity" value="1" {% if v.hide_activity %}checked{% endif %}> Hide from the Activity Log (no play time recorded)</label>
         <label class="check"><input type="checkbox" name="online" value="1" {% if v.online %}checked{% endif %}> Download box art from the internet (vcinject)</label>
         <p class="hint">Game Boy and Game Boy Color games run in Goomba Color unless an emulator template is installed; then the save type and clock are set for you.</p>
       </div>
