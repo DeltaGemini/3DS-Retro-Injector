@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 
-from nsui import __version__, banner_fix, builds, forwarders, gba_sleep, vc
+from nsui import __version__, banner_fix, banner_look, builds, forwarders, gba_sleep, models, preview, ui, vc
 from nsui.cia import CiaError
 from nsui.config import settings
 from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_stem, save_output
@@ -32,46 +35,268 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+THEME_COOKIE = "theme"
+
+
+def _page(request: Request, name: str, context: dict, status_code: int = 200, active: str = ""):
+    theme = request.cookies.get(THEME_COOKIE, "auto")
+    context = {
+        "theme": theme if theme in ui.THEMES else "auto",
+        "themes": ui.THEMES,
+        "version": __version__,
+        "active": active,
+        **context,
+    }
+    return templates.TemplateResponse(request, name, context, status_code=status_code)
+
+
+@app.post("/theme")
+def set_theme(theme: str = Form("auto"), next: str = Form("/")):  # noqa: A002
+    """Remember Auto / Light / Dark in a cookie (the page's own script does this without a reload)."""
+    if theme not in ui.THEMES:
+        raise HTTPException(400, "Unknown theme.")
+    target = next if next.startswith("/") and not next.startswith("//") and "\\" not in next else "/"
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(THEME_COOKIE, theme, max_age=400 * 24 * 3600, samesite="lax", path="/")
+    return response
+
+
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
     return {"status": "ok", "version": __version__}
 
 
-def _form_context(error: str | None = None) -> dict:
+FORM_DEFAULTS = {
+    "title": "",
+    "publisher": "",
+    "released": "",
+    "plate_lang": "en",
+    "long_title": "",
+    "engine": "auto",
+    "banner_model": "",
+    "frame_pick": "keep",
+    "cart_pick": "keep",
+    "frame_colour": "#5a4fcf",
+    "cart_colour": "#8f9098",
+    "sound_start": "",
+    "gba_colour": "keep",
+    "gba_brightness": "100",
+    "ghosting": "keep",
+    "lid": "keep",
+    "sleep_combo": gba_sleep.DEFAULT_SLEEP,
+    "wake_combo": gba_sleep.DEFAULT_WAKE,
+    "reset_combo": gba_sleep.DEFAULT_RESET,
+    "save": "auto",
+    "rtc": "auto",
+    "mode": "vc",
+    "title_id": "",
+    "product_code": "",
+}
+
+
+def _values(query) -> dict:
+    """The build form's values: defaults, or what "Refresh preview" sent back (a GET of the form)."""
+    v = dict(FORM_DEFAULTS)
+    for key in FORM_DEFAULTS:
+        if key in query:
+            v[key] = str(query.get(key))[:80]
+    v["lid_buttons"] = query.getlist("lid_buttons") if hasattr(query, "getlist") else []
+    v["sleep_patch"] = bool(query.get("sleep_patch"))
+    v["online"] = bool(query.get("online"))
+    if not v["gba_brightness"].isdigit() or not 10 <= int(v["gba_brightness"]) <= 100:
+        v["gba_brightness"] = "100"
+    if v["gba_colour"] not in dict((k, 1) for k, _n, _d in ui.GBA_COLOURS):
+        v["gba_colour"] = "keep"
+    return v
+
+
+def _is_hex(text: str) -> bool:
+    try:
+        return banner_look.parse_colour(text) is not None
+    except banner_look.LookError:
+        return False
+
+
+def _colour(pick: str, custom: str, presets) -> str:
+    """The colour a swatch choice means, as #rrggbb, or '' to keep the template's."""
+    if pick == "custom":
+        return custom.strip()
+    found = ui.swatch(pick, presets)
+    return found.hex if found else ""
+
+
+def _look_query(system: str, frame: str, cart: str) -> str:
+    q = {"system": system}
+    if frame:
+        q["frame"] = frame
+    if cart:
+        q["cart"] = cart
+    return urlencode(q)
+
+
+def _model_urls(mid: str, query: str) -> tuple[str, str]:
+    base = f"/preview/model/{quote(mid)}"
+    return f"{base}.png?{query}", f"{base}.json?{query}"
+
+
+def _form_context(error: str | None = None, query=None) -> dict:
+    v = _values(query or {})
+    ready = vc.readiness()
+    all_models = models.all_models()
+    default_map = models.defaults()
+    default_model = models.get(default_map.get("gba", "")) if default_map.get("gba") else None
+    frame = _colour(v["frame_pick"], v["frame_colour"], ui.FRAMES)
+    cart = _colour(v["cart_pick"], v["cart_colour"], ui.CARTS)
+    shown = models.get(v["banner_model"]) if v["banner_model"] else default_model
+    look_q = _look_query("gba", frame, cart)
+    still, scene = _model_urls(shown.id, look_q) if shown else (None, None)
+    thumbs = _look_query("gba", "", "")
+    groups = []
+    for legend, pick, field, presets, shape in (
+        ("Console / frame colour", "frame_pick", "frame_colour", ui.FRAMES, "round"),
+        ("Cartridge colour", "cart_pick", "cart_colour", ui.CARTS, "square"),
+    ):
+        value = v[pick] if v[pick] in ("keep", "custom") or ui.swatch(v[pick], presets) else "keep"
+        current = {"keep": "As the template", "custom": "Custom " + v[field]}.get(value)
+        groups.append(
+            {
+                "legend": legend,
+                "pick": pick,
+                "field": field,
+                "presets": presets,
+                "shape": shape,
+                "value": value,
+                "current": current or ui.swatch(value, presets).name,
+                "custom": v[field] if _is_hex(v[field]) else FORM_DEFAULTS[field],
+            }
+        )
+    look_ready = ready.get("gba", {}).get("look", False) or bool(default_model)
+    engine_tags = {
+        "auto": (
+            "Will use vcinject" if look_ready else "Will use gba2cia for GBA",
+            "tag-ok" if look_ready else "",
+        ),
+        "vcinject": (
+            "GBA look ready" if look_ready else "No look yet: plain banner",
+            "tag-ok" if look_ready else "tag-warn",
+        ),
+        "gba2cia": ("Needs nothing", ""),
+    }
+    gba_names = {k: n for k, n, _d in ui.GBA_COLOURS}
+    lid_names = dict(ui.LIDS)
     return {
         "modes": MODES,
         "saves": SAVES,
         "rtcs": RTCS,
         "langs": vc.PLATE_LANGS,
+        "lang_names": ui.LANG_NAMES,
+        "save_names": ui.SAVE_NAMES,
+        "rtc_names": ui.RTC_NAMES,
         "rom_exts": list(vc.SYSTEM_BY_SUFFIX),
         "sox": shutil.which("sox") is not None,
         "error": error,
+        "v": v,
+        "engines": ui.ENGINES,
+        "engine_tags": engine_tags,
+        "engine_name": next(n for k, n, _d in ui.ENGINES if k == v["engine"])
+        if v["engine"] in ("auto", "vcinject", "gba2cia")
+        else "Automatic",
+        "gba_colours": ui.GBA_COLOURS,
+        "gba_colour_name": gba_names.get(v["gba_colour"], "As built"),
+        "ghosting": ui.GHOSTING,
+        "lids": ui.LIDS,
+        "lid_buttons": ui.LID_BUTTONS,
+        "colour_groups": groups,
+        "models": [
+            {"id": m.id, "name": m.name, "source": m.source, "thumb": _model_urls(m.id, thumbs)[0]}
+            for m in all_models
+        ],
+        "default_model": {"name": default_model.name, "thumb": _model_urls(default_model.id, thumbs)[0]}
+        if default_model
+        else None,
+        "default_label": f"GBA: {default_model.name}" if default_model else "GBA: plain banner",
+        "defaults_json": json.dumps(
+            {
+                k: {"id": mid, "name": (models.get(mid).name if models.get(mid) else mid)}
+                for k, mid in default_map.items()
+            }
+        ),
+        "exts_json": json.dumps(
+            {
+                ext: [system, vc.SYSTEM_NAMES.get(system, system)]
+                for ext, system in vc.SYSTEM_BY_SUFFIX.items()
+            }
+        ),
+        "preview_still": still,
+        "preview_scene": scene,
+        "look_ready": look_ready,
+        "look_summary": " · ".join(
+            x
+            for x in (
+                shown.name if shown else "Plain banner",
+                groups[0]["current"] if groups[0]["value"] != "keep" else "",
+                groups[1]["current"] if groups[1]["value"] != "keep" else "",
+            )
+            if x
+        ),
+        "gba_summary": " · ".join(
+            (
+                gba_names.get(v["gba_colour"], "As built"),
+                f"{v['gba_brightness']}%",
+                "lid " + lid_names.get(v["lid"], "as built"),
+            )
+        ),
+        "advanced_summary": "Save detected · clock detected · title ID from the ROM · no patch",
+        "consoles": ui.consoles(ready, default_map),
+        "retroarch_count": len(forwarders.CONSOLES),
+        "output_dir": settings.output_dir,
     }
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request):
-    return templates.TemplateResponse(request, "index.html", _form_context())
+async def index(request: Request):
+    context = await run_in_threadpool(_form_context, None, request.query_params)
+    return _page(request, "index.html", context, active="build")
 
 
 def _templates_context(message: str | None = None, error: str | None = None) -> dict:
     rows = vc.info()
+    ready = vc.readiness(rows)
+    thumbs = _look_query("gba", "", "")
+    default_map = models.defaults()
+    model_rows = []
+    for m in models.all_models():
+        model_rows.append(
+            {
+                "id": m.id,
+                "name": m.name,
+                "source": m.source,
+                "added": m.added,
+                "thumb": _model_urls(m.id, thumbs)[0],
+                "default_for": [vc.SYSTEM_NAMES.get(k, k) for k, mid in default_map.items() if mid == m.id],
+            }
+        )
     return {
         "rows": rows,
-        "ready": vc.readiness(rows),
+        "ready": ready,
         "names": vc.SYSTEM_NAMES,
         "kinds": vc.DONOR_KINDS,
         "consoles": forwarders.CONSOLES,
+        "console_list": ui.consoles(ready, default_map),
+        "models": model_rows,
         "message": message,
         "error": error,
     }
 
 
+async def _templates_response(request: Request, message=None, error=None, status_code=200):
+    context = await run_in_threadpool(_templates_context, message, error)
+    return _page(request, "templates.html", context, status_code=status_code, active="templates")
+
+
 @app.get("/templates", response_class=HTMLResponse)
 async def templates_page(request: Request):
-    from starlette.concurrency import run_in_threadpool
-
-    return templates.TemplateResponse(request, "templates.html", await run_in_threadpool(_templates_context))
+    return await _templates_response(request)
 
 
 @app.post("/templates", response_class=HTMLResponse)
@@ -81,25 +306,193 @@ async def templates_add(
     system: str = Form(""),
     files: list[UploadFile] = File(default_factory=list),
 ):
-    from starlette.concurrency import run_in_threadpool
-
     try:
         uploads = [(f.filename or "", await f.read()) for f in files if f.filename]
         if kind == "derive":
             out = await run_in_threadpool(vc.derive_looks)
         else:
             out = await run_in_threadpool(vc.add_donors, kind, system, uploads)
-        context = await run_in_threadpool(_templates_context, out or "Done.")
-        return templates.TemplateResponse(request, "templates.html", context)
+        preview.clear_cache()
+        return await _templates_response(request, out or "Done.")
     except BuildError as exc:
-        context = await run_in_threadpool(_templates_context, None, str(exc))
-        return templates.TemplateResponse(request, "templates.html", context, status_code=400)
+        return await _templates_response(request, None, str(exc), 400)
+
+
+@app.post("/templates/models", response_class=HTMLResponse)
+async def models_add(request: Request, name: str = Form(""), file: UploadFile = File(...)):
+    """Keep the 3D banner of an uploaded title as a banner model."""
+    try:
+        data = await file.read()
+        if not data or len(data) > vc.MAX_DONOR_BYTES:
+            raise BuildError("The file is empty or larger than 64 MiB.")
+        model = await run_in_threadpool(models.add, name.strip(), file.filename or "", data)
+        return await _templates_response(request, f"Added the banner model {model.name}.")
+    except BuildError as exc:
+        return await _templates_response(request, None, str(exc), 400)
+
+
+@app.post("/templates/models/{mid}", response_class=HTMLResponse)
+async def models_change(
+    request: Request, mid: str, action: str = Form(...), name: str = Form(""), system: str = Form("")
+):
+    try:
+        if action == "rename":
+            await run_in_threadpool(models.rename, mid, name)
+            message = f"Renamed to {models.clean_name(name)}."
+        elif action == "default":
+            await run_in_threadpool(models.set_default, mid, system)
+            message = f"{vc.SYSTEM_NAMES[system]} now builds with this model."
+        elif action == "remove":
+            await run_in_threadpool(models.remove, mid)
+            message = "Removed the model."
+        else:
+            raise BuildError("Unknown action.")
+        preview.clear_cache()
+        return await _templates_response(request, message)
+    except BuildError as exc:
+        return await _templates_response(request, None, str(exc), 400)
+
+
+# --- previews ------------------------------------------------------------------------------------
+
+PREVIEW_HEADERS = {"Cache-Control": "private, max-age=300"}
+
+
+def _preview_model(mid: str, system: str, frame: str, cart: str) -> tuple[str, bytes]:
+    """(cache key, CGFX model with the colours) for a preview, or 404."""
+    model = models.get(mid)
+    if model is None:
+        raise HTTPException(404, "No such banner model.")
+    try:
+        stat = model.path.stat()
+        frame_rgb = banner_look.parse_colour(frame)
+        cart_rgb = banner_look.parse_colour(cart)
+    except OSError as exc:
+        raise HTTPException(404, "No such banner model.") from exc
+    except banner_look.LookError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if system not in vc.SYSTEM_NAMES:
+        system = "gba"
+    key = f"{mid}:{stat.st_mtime_ns}:{stat.st_size}"
+    try:
+        cgfx_model = preview._cached(("model", key), lambda: preview.model_of(model.path.read_bytes()))
+    except (OSError, preview.PreviewError) as exc:
+        raise HTTPException(422, f"The model could not be read: {exc}") from exc
+    looked = preview.recoloured(key, cgfx_model, system, frame_rgb, cart_rgb)
+    return f"{key}:{system}:{frame}:{cart}", looked
+
+
+@app.get("/preview/model/{mid}.png")
+def preview_still(mid: str, system: str = "gba", frame: str = "", cart: str = ""):
+    """The banner drawn here, for pages without JavaScript and for the model cards."""
+    key, model = _preview_model(mid, system, frame, cart)
+    try:
+        data = preview.still_png(key, model)
+    except preview.PreviewError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(data, media_type="image/png", headers=PREVIEW_HEADERS)
+
+
+@app.get("/preview/model/{mid}.json")
+def preview_scene(mid: str, system: str = "gba", frame: str = "", cart: str = ""):
+    """The banner's shapes for the page's 3D viewer; textures are fetched from the URLs given."""
+    key, model = _preview_model(mid, system, frame, cart)
+    try:
+        scene = preview.scene(key, model)
+    except preview.PreviewError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    query = _look_query(system, frame, cart)
+    for mesh in scene["meshes"]:
+        if mesh["texture"]:
+            mesh["textureUrl"] = f"/preview/model/{quote(mid)}/texture/{quote(mesh['texture'])}.png?{query}"
+    return JSONResponse(scene, headers=PREVIEW_HEADERS)
+
+
+@app.get("/preview/model/{mid}/texture/{name}.png")
+def preview_texture(mid: str, name: str, system: str = "gba", frame: str = "", cart: str = ""):
+    key, model = _preview_model(mid, system, frame, cart)
+    try:
+        data = preview.texture_png(key, model, name)
+    except preview.PreviewError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return Response(data, media_type="image/png", headers=PREVIEW_HEADERS)
+
+
+@app.get("/preview/gba-screen.png")
+def preview_gba_screen(colour: str = "keep", brightness: int = 100):
+    try:
+        data = preview.gba_screen_png(colour, brightness)
+    except preview.PreviewError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# --- build ---------------------------------------------------------------------------------------
 
 
 async def _read(up: UploadFile | None) -> Upload | None:
     if up is None or not up.filename:
         return None
     return Upload(up.filename, await up.read())
+
+
+def _result_context(request: Request, name: str, saved: str | None, cia: bytes, log: str, form) -> dict:
+    v = _values(form)
+    system = vc.SYSTEM_BY_SUFFIX.get(Path(name).suffix.lower(), "")
+    rom = form.get("rom")
+    rom_name = getattr(rom, "filename", "") or ""
+    system = vc.SYSTEM_BY_SUFFIX.get(Path(rom_name).suffix.lower(), "gba")
+    frame = _colour(v["frame_pick"], v["frame_colour"], ui.FRAMES) if form.get("frame_pick") else ""
+    cart = _colour(v["cart_pick"], v["cart_colour"], ui.CARTS) if form.get("cart_pick") else ""
+    if not form.get("frame_pick") and form.get("use_frame_colour"):
+        frame = v["frame_colour"]
+    if not form.get("cart_pick") and form.get("use_cart_colour"):
+        cart = v["cart_colour"]
+    model = models.get(v["banner_model"]) if v["banner_model"] else models.default_for(system)
+    used_vc = "vcinject" in log.lower() or (model is not None and "Banner model:" in log)
+    still = _model_urls(model.id, _look_query(system, frame, cart))[0] if model and used_vc else None
+    chips = []
+    if model and used_vc:
+        chips.append(f"Model: {model.name}")
+    for label, colour, presets in (("Frame", frame, ui.FRAMES), ("Cartridge", cart, ui.CARTS)):
+        if colour:
+            found = ui.swatch(colour, presets)
+            chips.append(f"{label}: {found.name if found else colour}")
+    if form.get("sound") is not None and getattr(form.get("sound"), "filename", ""):
+        chips.append(f"Sound from {v['sound_start'] or '0'} s")
+    if system in ("gba", "gb", "gbc"):
+        gba_names = {k: n for k, n, _d in ui.GBA_COLOURS}
+        if v["gba_colour"] != "keep":
+            chips.append(f"Screen: {gba_names[v['gba_colour']]} · {v['gba_brightness']}%")
+        if v["ghosting"] != "keep":
+            chips.append(f"Ghosting: {dict(ui.GHOSTING)[v['ghosting']]}")
+        if v["lid"] != "keep":
+            chips.append(f"Lid: {dict(ui.LIDS)[v['lid']].replace('…', '')}")
+        if v["sleep_patch"]:
+            chips.append("Sleep patch")
+    fixed = next(
+        (line for line in log.splitlines() if line.startswith(("Fixed the banner", "The banner's plate"))), ""
+    )
+    rebuild = {k: v[k] for k in FORM_DEFAULTS if v[k] != FORM_DEFAULTS[k]}
+    rebuild_query = urlencode(rebuild) + "".join(f"&lid_buttons={quote(b)}" for b in v["lid_buttons"])
+    if v["sleep_patch"]:
+        rebuild_query += "&sleep_patch=1"
+    return {
+        "name": name,
+        "saved": saved,
+        "saved_at": str(builds.folder() / saved) if saved else "",
+        "output_dir": bool(saved),
+        "size_mib": f"{len(cia) / (1024 * 1024):.1f}",
+        "install_url": builds.url(str(request.base_url), name),
+        "log": log,
+        "system_name": vc.SYSTEM_NAMES.get(system, system),
+        "title": v["title"] or Path(name).stem,
+        "still": still,
+        "chips": chips,
+        "fixed": fixed,
+        "rebuild": "/?" + rebuild_query.lstrip("&"),
+        "recent": builds.recent(),
+    }
 
 
 @app.post("/build")
@@ -122,6 +515,9 @@ async def build(
     title_id: str = Form(""),
     product_code: str = Form(""),
     online: str = Form(""),
+    banner_model: str = Form(""),
+    frame_pick: str = Form(""),  # the build page's swatches: keep, a preset, or custom
+    cart_pick: str = Form(""),
     frame_colour: str = Form(""),
     use_frame_colour: str = Form(""),
     cart_colour: str = Form(""),
@@ -132,17 +528,29 @@ async def build(
     ghosting: str = Form("keep"),
     lid: str = Form("keep"),
     lid_custom: str = Form(""),
+    lid_buttons: list[str] = Form(default_factory=list),
     sleep_patch: str = Form(""),
     sleep_combo: str = Form(gba_sleep.DEFAULT_SLEEP),
     wake_combo: str = Form(gba_sleep.DEFAULT_WAKE),
     reset_combo: str = Form(gba_sleep.DEFAULT_RESET),  # sent empty = no reset combo
 ):
-    from starlette.concurrency import run_in_threadpool
-
+    # Swatches when the page sent them; otherwise (scripts, older pages) a colour picker always
+    # sends a colour and the tick box says whether to use it.
+    frame = (
+        _colour(frame_pick, frame_colour, ui.FRAMES)
+        if frame_pick
+        else (frame_colour if use_frame_colour else "")
+    )
+    cart = (
+        _colour(cart_pick, cart_colour, ui.CARTS) if cart_pick else (cart_colour if use_cart_colour else "")
+    )
+    if lid == "custom" and not lid_custom.strip():
+        lid_custom = "+".join(b for b in lid_buttons if b in ui.LID_BUTTONS)
+    form = await request.form()
     try:
         rom_up = await _read(rom)
         if rom_up is None:
-            raise BuildError("Choose a .gba ROM.")
+            raise BuildError("Choose a ROM.")
         stem, cia, log = await run_in_threadpool(
             build_cia,
             rom_up,
@@ -159,9 +567,9 @@ async def build(
                 title_id=title_id.strip(),
                 product_code=product_code.strip(),
                 online=bool(online),
-                # a colour picker always sends a colour; the tick box says whether to use it
-                frame_colour=frame_colour.strip() if use_frame_colour else "",
-                cart_colour=cart_colour.strip() if use_cart_colour else "",
+                banner_model=banner_model.strip(),
+                frame_colour=frame.strip(),
+                cart_colour=cart.strip(),
                 sound_start=sound_start.strip(),
                 gba_colour=gba_colour,
                 gba_brightness=gba_brightness.strip(),
@@ -180,7 +588,8 @@ async def build(
         )
         saved = await run_in_threadpool(save_output, stem, cia)
     except BuildError as exc:
-        return templates.TemplateResponse(request, "index.html", _form_context(str(exc)), status_code=400)
+        context = await run_in_threadpool(_form_context, str(exc), form)
+        return _page(request, "index.html", context, status_code=400, active="build")
     if "text/html" not in request.headers.get("accept", ""):  # scripts and curl get the file itself
         headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
         if saved:
@@ -191,17 +600,8 @@ async def build(
     if name is None:  # nowhere to keep it: hand the file over straight away
         headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
         return Response(cia, media_type="application/octet-stream", headers=headers)
-    return templates.TemplateResponse(
-        request,
-        "result.html",
-        {
-            "name": name,
-            "saved": saved,
-            "size_mib": f"{len(cia) / (1024 * 1024):.1f}",
-            "install_url": builds.url(str(request.base_url), name),
-            "log": log,
-        },
-    )
+    context = await run_in_threadpool(_result_context, request, name, saved, cia, log, form)
+    return _page(request, "result.html", context, active="build")
 
 
 @app.get("/builds/{name}")
@@ -223,7 +623,7 @@ def qr(request: Request, name: str):
 
 @app.get("/fix", response_class=HTMLResponse)
 def fix_page(request: Request):
-    return templates.TemplateResponse(request, "fix.html", {})
+    return _page(request, "fix.html", {}, active="fix")
 
 
 def _fix_upload(name: str, data: bytes) -> tuple[bytes, banner_fix.FixReport]:
@@ -239,15 +639,13 @@ def _fix_upload(name: str, data: bytes) -> tuple[bytes, banner_fix.FixReport]:
 
 @app.post("/fix")
 async def fix(request: Request, cia: UploadFile = File(...)):
-    from starlette.concurrency import run_in_threadpool
-
     name = cia.filename or ""
     try:
         fixed, report = await run_in_threadpool(_fix_upload, name, await cia.read())
     except BuildError as exc:
-        return templates.TemplateResponse(request, "fix.html", {"error": str(exc)}, status_code=400)
+        return _page(request, "fix.html", {"error": str(exc)}, status_code=400, active="fix")
     if not report.changed:
-        return templates.TemplateResponse(request, "fix.html", {"message": report.summary()})
+        return _page(request, "fix.html", {"message": report.summary()}, active="fix")
     headers = {
         "Content-Disposition": f'attachment; filename="{safe_stem(name)}.cia"',
         "X-Banner-Fix": report.summary(),

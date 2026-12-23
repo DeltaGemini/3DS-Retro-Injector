@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, gba_sleep, vc
+from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, gba_sleep, models, vc
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -39,6 +39,7 @@ class Options:
     title_id: str = ""
     product_code: str = ""
     online: bool = False
+    banner_model: str = ""  # a banner model id (models.py); empty = the console's default
     # Banner look, applied after any engine (banner_look):
     frame_colour: str = ""
     cart_colour: str = ""
@@ -60,6 +61,8 @@ class Options:
             raise BuildError("Unknown mode, save type or clock setting.")
         if self.engine not in ("auto", "gba2cia", "vcinject") or self.plate_lang not in vc.PLATE_LANGS:
             raise BuildError("Unknown engine or plate language.")
+        if self.banner_model and not models.ID.fullmatch(self.banner_model):
+            raise BuildError("Unknown banner model.")
         if self.released and not re.fullmatch(r"\d{4}", self.released):
             raise BuildError("The release year must be four digits.")
         if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
@@ -126,7 +129,7 @@ def _choose_engine(system: str, opts: Options, patch: Upload | None) -> str:
     if patch is not None:
         return "gba2cia"  # patches are a gba2cia feature
     if system == "gba":
-        return "vcinject" if vc.has_look() else "gba2cia"
+        return "vcinject" if vc.has_look() or models.for_build(system, opts.banner_model) else "gba2cia"
     return "vcinject" if vc.system_ready(system) else "gba2cia"
 
 
@@ -152,8 +155,9 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
         rtc=opts.rtc,
         online=opts.online,
     )
+    model = models.for_build(system, opts.banner_model)
     try:
-        cia, log = vc.build(system, rom.data, suffix, vc_opts, icon, banner)
+        cia, log = vc.build(system, rom.data, suffix, vc_opts, icon, banner, model.path if model else None)
     except BuildError as exc:
         if "template set up" in str(exc) or "not set up" in str(exc):
             raise BuildError(
@@ -161,6 +165,8 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
                 f"Add one on the Templates page.\n\n{exc}"
             ) from exc
         raise
+    if model is not None:
+        log = f"Banner model: {model.name}.\n{log}"
     return stem, cia, log
 
 

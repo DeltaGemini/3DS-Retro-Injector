@@ -1,66 +1,128 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>3DS Retro Injector: templates</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <main>
-    <nav><strong>3DS Retro Injector</strong> <a href="/">Build</a> <a href="/templates">Templates</a> <a href="/fix">Fix a banner</a></nav>
-    <h1>Templates</h1>
-    <p class="lede">The 3D Virtual Console banners and the emulators for NES, SNES, Mega Drive and Game Boy
-      come from files you already own: an inject made with New Super Ultimate Injector, or an official Virtual Console title. Add them
-      once; they are kept in the container's data folder. GBA works without any.</p>
-    {% if message %}<pre class="ok" role="status">{{ message }}</pre>{% endif %}
-    {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
-    <table>
-      <tr><th>Console</th><th>Banner look</th><th>Emulator</th></tr>
-      {% for key, r in ready.items() %}
-      <tr><td>{{ names[key] }}</td><td>{{ "ready" if r.look else "not added" }}</td>
-        <td>{{ "ready" if r.emulator else "not added" }}</td></tr>
-      {% endfor %}
-    </table>
-    <form method="post" action="/templates" enctype="multipart/form-data">
-      <label>What are these files?
-        <select name="kind">
-          {% for k, text in kinds.items() %}<option value="{{ k }}">{{ text }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Console (detected if left empty; choose it for an emulator of the RetroArch consoles below)
-        <select name="system">
+{% extends "base.html" %}
+{% block title %}templates{% endblock %}
+{% block main %}
+<h1>Templates</h1>
+<p class="lede">The 3D Virtual Console banners and the emulators for other consoles come from files you already
+  own: an inject you made earlier, or an official Virtual Console title. Add them once; they stay in the data
+  folder. GBA works without any.</p>
+{% if message %}<pre class="alert alert-ok" role="status">{{ message }}</pre>{% endif %}
+{% if error %}<pre class="alert alert-error" role="alert">{{ error }}</pre>{% endif %}
+
+<section aria-labelledby="ready-h">
+  <h2 id="ready-h" class="h-section">What each console has</h2>
+  <ul class="console-cards">
+    {% for c in console_list %}
+    <li class="card console-card">
+      <div class="console-name"><strong>{{ c.name }}</strong><span class="hint">{{ c.exts | join(" ") }}{% if c.retroarch %} · RetroArch{% endif %}</span></div>
+      <div class="console-state">
+        <span class="tag {{ 'tag-ok' if c.look else '' }}">Banner look: {{ "ready" if c.look else "not added" }}</span>
+        <span class="tag {{ 'tag-ok' if c.emulator else 'tag-warn' }}">Emulator: {{ ("built in" if c.key in ("gba", "gb", "gbc") and not ready[c.key].emulator else "ready") if c.emulator else "not added" }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="card" id="models" aria-labelledby="models-h">
+  <div class="card-head"><h2 id="models-h">Banner models</h2>
+    <span class="hint push">Choose one per build on the Build page. Any model works for any console.</span></div>
+  {% if models %}
+  <ul class="model-list">
+    {% for m in models %}
+    <li class="model-row">
+      <img class="model-thumb" src="{{ m.thumb }}" alt="" width="160" height="100" loading="lazy">
+      <div class="model-info">
+        <strong>{{ m.name }}</strong>
+        <span class="hint">{{ m.source }}</span>
+        {% if m.default_for %}<span class="tag tag-accent">Default for {{ m.default_for | join(", ") }}</span>{% endif %}
+      </div>
+      <div class="model-actions">
+        <form method="post" action="/templates/models/{{ m.id | urlencode }}" class="inline-form">
+          <input type="hidden" name="action" value="rename">
+          <label class="sr" for="rn-{{ m.id }}">New name for {{ m.name }}</label>
+          <input class="in in-small" id="rn-{{ m.id }}" type="text" name="name" maxlength="40" value="{{ m.name }}" required>
+          <button class="btn btn-small" type="submit">Rename</button>
+        </form>
+        <form method="post" action="/templates/models/{{ m.id | urlencode }}" class="inline-form">
+          <input type="hidden" name="action" value="default">
+          <label class="sr" for="df-{{ m.id }}">Console that builds with {{ m.name }}</label>
+          <select class="in in-small" id="df-{{ m.id }}" name="system">
+            {% for key, name in names.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-small" type="submit">Make default</button>
+        </form>
+        {% if m.added %}
+        <form method="post" action="/templates/models/{{ m.id | urlencode }}" class="inline-form">
+          <input type="hidden" name="action" value="remove">
+          <button class="btn btn-small btn-danger" type="submit">Remove</button>
+        </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">No banner models yet. Every Virtual Console look you add below becomes one, and you can add more here.</p>
+  {% endif %}
+  <form class="add-model" method="post" action="/templates/models" enctype="multipart/form-data">
+    <label class="lbl">Add a model from a title's banner (.cia, .cxi or banner.bin, decrypted)
+      <input class="in" type="file" name="file" accept=".cia,.cxi,.bin" required></label>
+    <label class="lbl">Name <input class="in" type="text" name="name" maxlength="40" placeholder="From the file name"></label>
+    <button class="btn" type="submit">Add model</button>
+  </form>
+  <p class="hint">Only the banner is kept. A model added here is used by the builds that choose it; the looks
+    below are what each console uses until you make another model its default.</p>
+</section>
+
+<section class="card" aria-labelledby="add-h">
+  <h2 id="add-h">Add files</h2>
+  <form class="stack" method="post" action="/templates" enctype="multipart/form-data">
+    <label class="drop">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"></path><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path></svg>
+      <span class="drop-text"><strong>Choose .cia, .cxi or banner.bin files</strong><span class="hint">Decrypted. Several at once is fine.</span></span>
+      <input class="file" type="file" name="files" multiple required>
+    </label>
+    <div class="grid2">
+      <label class="lbl">What are these files?
+        <select class="in" name="kind">{% for k, text in kinds.items() %}<option value="{{ k }}">{{ text }}</option>{% endfor %}</select></label>
+      <label class="lbl">Console (detected if left empty; choose it for a RetroArch console's emulator)
+        <select class="in" name="system">
           <option value="">(detect)</option>
           {% for key, name in names.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Files (.cia, .cxi or banner.bin; decrypted) <input type="file" name="files" multiple required></label>
-      <button type="submit">Add</button>
-    </form>
-    <form method="post" action="/templates" enctype="multipart/form-data">
-      <input type="hidden" name="kind" value="derive">
-      <p class="hint">No Game Boy banners yet? Derive them from the GBA one (recoloured shell).</p>
-      <button type="submit">Derive Game Boy looks from the GBA look</button>
-    </form>
-    <h2>RetroArch consoles</h2>
-    <p class="hint">These consoles run on RetroArch, one emulator template per console: add an emulator
-      inject you already have for that console (a New Super Ultimate Injector one works), choosing the
-      console above. The 3DS RetroArch builds carry one core each, so it must be an inject for a core that
-      runs the console. If your Mega Drive inject runs Genesis Plus GX, you can try it for Game Gear,
-      Master System and SG-1000 too.
-      The game goes inside the .cia. Consoles that need a BIOS read it from RetroArch's system folder on
-      the SD card; adding the template names the folder when its settings set one. Not yet tried on a console.</p>
+        </select></label>
+    </div>
+    <div><button class="btn-primary btn-auto" type="submit">Add</button></div>
+  </form>
+  <form class="derive" method="post" action="/templates" enctype="multipart/form-data">
+    <input type="hidden" name="kind" value="derive">
+    <p class="hint grow"><strong>No Game Boy banners?</strong> Make Game Boy and Game Boy Color looks from your GBA look, with a recoloured shell.</p>
+    <button class="btn" type="submit">Derive Game Boy looks from the GBA look</button>
+  </form>
+</section>
+
+<section class="card" aria-labelledby="ra-h">
+  <h2 id="ra-h">RetroArch consoles</h2>
+  <p class="hint">These consoles run on RetroArch, one emulator template per console: add an emulator inject you
+    already have for that console (a New Super Ultimate Injector one works), choosing the console above. The 3DS
+    RetroArch builds carry one core each, so it must be an inject for a core that runs the console. If your Mega
+    Drive inject runs Genesis Plus GX, you can try it for Game Gear, Master System and SG-1000 too. The game goes
+    inside the .cia. Consoles that need a BIOS read it from RetroArch's system folder on the SD card; adding the
+    template names the folder when its settings set one. Not yet tried on a console.</p>
+  <div class="table-wrap">
     <table>
-      <tr><th>Console</th><th>ROM</th><th>RetroArch core</th><th>BIOS on the SD card</th></tr>
+      <thead><tr><th>Console</th><th>ROM</th><th>RetroArch core</th><th>BIOS on the SD card</th></tr></thead>
+      <tbody>
       {% for key, c in consoles.items() %}
-      <tr><td>{{ c.name }}</td><td>{{ c.extensions | join(" ") }}</td><td>{{ c.cores }}</td>
-        <td>{{ c.bios or "none" }}</td></tr>
+      <tr><td>{{ c.name }}</td><td>{{ c.extensions | join(" ") }}</td><td>{{ c.cores }}</td><td>{{ c.bios or "none" }}</td></tr>
       {% endfor %}
+      </tbody>
     </table>
-    <details><summary>Raw status</summary>
-      <pre>{% for k, v in rows.items() %}{{ k }}: {{ v }}
+  </div>
+</section>
+
+<details class="card">
+  <summary class="sec-head"><h2>Raw status</h2></summary>
+  <pre>{% for k, v in rows.items() %}{{ k }}: {{ v }}
 {% endfor %}</pre>
-    </details>
-  </main>
-</body>
-</html>
+</details>
+{% endblock %}
