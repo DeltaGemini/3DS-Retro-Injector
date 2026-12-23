@@ -54,7 +54,13 @@ If you add several NES titles, the last one added is used.
   with "the SD card was removed" when installed with FBI, because it expects save data the eShop
   creates; the NES emulator is the same family and may do the same. If it does, use the emulator inject.
 
-### Library
+### Version and Activity Log
+
+Under **Advanced**, *Version* sets the title's version (major.minor.micro, up to 63.63.15) that FBI
+and the HOME Menu show; a higher version lets FBI install a rebuild over the old one. *Hide from the
+Activity Log* stops the 3DS recording play time for the game.
+
+## Library
 
 Tick **Save in the library** (on by default) when you build, and the game is kept as a project in
 `<RETRO_DATA_DIR>/library`: its settings, the ROM and any files you chose. **Library** (top bar) lists
