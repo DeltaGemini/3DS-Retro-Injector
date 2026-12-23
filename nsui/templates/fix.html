@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NSUI: fix a banner</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <nav><a href="/">Build</a> <a href="/templates">Templates</a> <a href="/fix">Fix a banner</a></nav>
+    <h1>Fix a banner</h1>
+    <p class="lede">Virtual Console injects made with some injectors (New Super Ultimate Injector v28 among
+      them) show the "Virtual Console" plate only on consoles set to US English. Upload such a .cia and get it
+      back with the plate fixed for every console language. Nothing else in the title changes. Titles built
+      here are fixed automatically.</p>
+    {% if message %}<pre class="ok" role="status">{{ message }}</pre>{% endif %}
+    {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
+    <form method="post" action="/fix" enctype="multipart/form-data">
+      <label>Title (.cia, decrypted) <input type="file" name="cia" accept=".cia" required></label>
+      <button type="submit">Fix and download</button>
+    </form>
+    <p class="hint">Install the fixed .cia over the old one with FBI. It keeps the same title ID, so it
+      replaces the old title rather than adding a second one.</p>
+  </main>
+</body>
+</html>

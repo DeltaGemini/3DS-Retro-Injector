@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import vc
+from nsui import banner_fix, vc
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -144,7 +144,23 @@ def build_cia(
     banner: Upload | None,
     sound: Upload | None = None,
 ):
-    """Return (stem, cia bytes, tool log). Raises BuildError for bad input or a failed build."""
+    """Return (stem, cia bytes, tool log). Raises BuildError for bad input or a failed build.
+
+    Every build, whichever engine made it, then goes through the banner fixer (see banner_fix).
+    """
+    stem, cia, log = _build_cia(rom, opts, patch, icon, banner, sound)
+    cia, note = banner_fix.fix_built_cia(cia)
+    return stem, cia, f"{log}\n{note}".strip()
+
+
+def _build_cia(
+    rom: Upload,
+    opts: Options,
+    patch: Upload | None,
+    icon: Upload | None,
+    banner: Upload | None,
+    sound: Upload | None = None,
+):
     opts.validate()
     stem = safe_stem(rom.name)
     suffix = Path(rom.name).suffix.lower()

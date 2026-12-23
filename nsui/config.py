@@ -15,6 +15,7 @@ class Settings:
     output_dir: str = os.environ.get("NSUI_OUTPUT_DIR", "")
     max_rom_bytes: int = 32 * 1024 * 1024  # a GBA cartridge address space is 32 MiB
     max_aux_bytes: int = 8 * 1024 * 1024  # patch, icon, banner
+    max_cia_bytes: int = int(os.environ.get("NSUI_MAX_CIA_MB", "256")) * 1024 * 1024  # Fix page uploads
     build_timeout: int = int(os.environ.get("NSUI_BUILD_TIMEOUT", "120"))
 
 

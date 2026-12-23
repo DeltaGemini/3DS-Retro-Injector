@@ -7,8 +7,10 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from nsui import __version__, vc
-from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, save_output
+from nsui import __version__, banner_fix, vc
+from nsui.cia import CiaError
+from nsui.config import settings
+from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_stem, save_output
 from nsui.runner_errors import BuildError
 
 HERE = Path(__file__).parent
@@ -150,3 +152,37 @@ async def build(
     if saved:
         headers["X-Saved-As"] = saved
     return Response(cia, media_type="application/octet-stream", headers=headers)
+
+
+@app.get("/fix", response_class=HTMLResponse)
+def fix_page(request: Request):
+    return templates.TemplateResponse(request, "fix.html", {})
+
+
+def _fix_upload(name: str, data: bytes) -> tuple[bytes, banner_fix.FixReport]:
+    if not name.lower().endswith(".cia"):
+        raise BuildError("Choose a .cia file.")
+    if not data or len(data) > settings.max_cia_bytes:
+        raise BuildError(f"The .cia is empty or larger than {settings.max_cia_bytes // (1024 * 1024)} MiB.")
+    try:
+        return banner_fix.fix_cia(data)
+    except (CiaError, banner_fix.BannerError) as exc:
+        raise BuildError(str(exc)) from exc
+
+
+@app.post("/fix")
+async def fix(request: Request, cia: UploadFile = File(...)):
+    from starlette.concurrency import run_in_threadpool
+
+    name = cia.filename or ""
+    try:
+        fixed, report = await run_in_threadpool(_fix_upload, name, await cia.read())
+    except BuildError as exc:
+        return templates.TemplateResponse(request, "fix.html", {"error": str(exc)}, status_code=400)
+    if not report.changed:
+        return templates.TemplateResponse(request, "fix.html", {"message": report.summary()})
+    headers = {
+        "Content-Disposition": f'attachment; filename="{safe_stem(name)}.cia"',
+        "X-Banner-Fix": report.summary(),
+    }
+    return Response(fixed, media_type="application/octet-stream", headers=headers)

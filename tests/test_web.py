@@ -194,3 +194,51 @@ def test_real_tool_accepts_banner_sound(client, real_tool):
     }
     r = client.post("/build", files=files, data={"title": "Sound"})
     assert r.status_code == 200 and len(r.content) > 100_000
+
+
+def fix_post(client, data, name="Old Inject.cia"):
+    return client.post("/fix", files={"cia": (name, data, "application/octet-stream")})
+
+
+def test_fix_page(client):
+    page = client.get("/fix")
+    assert page.status_code == 200 and "Fix and download" in page.text
+    assert 'href="/fix"' in client.get("/").text
+
+
+def test_fix_returns_a_fixed_cia(client):
+    import cia_factory as f
+
+    r = fix_post(client, f.cia([f.ncch(f.nsui_v28_banner())]))
+    assert r.status_code == 200
+    assert r.headers["content-disposition"] == 'attachment; filename="Old Inject.cia"'
+    assert "Fixed the banner" in r.headers["x-banner-fix"]
+    from nsui import banner_fix
+
+    assert banner_fix.fix_cia(r.content)[1].changed is False
+
+
+def test_fix_says_when_nothing_needs_fixing(client):
+    import cia_factory as f
+
+    r = fix_post(client, f.cia([f.ncch(f.cbmd({0: f.texture_model()}))]))
+    assert r.status_code == 200 and "nothing to fix" in r.text
+    assert "content-disposition" not in r.headers
+
+
+def test_fix_refuses_bad_input(client):
+    assert "Choose a .cia" in fix_post(client, b"x", name="game.gba").text
+    r = fix_post(client, b"junk" * 100)
+    assert r.status_code == 400 and "not a .cia" in r.text
+
+
+def test_builds_go_through_the_banner_fixer(client, monkeypatch):
+    import cia_factory as f
+
+    from nsui import banner_fix, runner
+
+    broken = f.cia([f.ncch(f.nsui_v28_banner())])
+    monkeypatch.setattr(runner, "_build_cia", lambda *a, **k: ("game", broken, "built"))
+    r = post(client)
+    assert r.status_code == 200 and r.content != broken
+    assert banner_fix.fix_cia(r.content)[1].changed is False
