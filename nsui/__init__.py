@@ -1,3 +1,3 @@
 """Self-hosted web front end for the gba2cia command-line tool."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
