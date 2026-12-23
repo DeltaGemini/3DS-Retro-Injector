@@ -1,6 +1,6 @@
 [project]
 name = "3ds-retro-injector"
-version = "0.2.0"
+version = "0.3.0"
 description = "3DS Retro Injector: a self-hosted web app that turns retro ROMs into installable 3DS titles"
 requires-python = ">=3.12"
 license = { text = "MIT" }
