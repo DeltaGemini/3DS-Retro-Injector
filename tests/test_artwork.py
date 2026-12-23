@@ -267,3 +267,47 @@ def test_retromanager_lists_are_kept_a_while(rm, monkeypatch):
     monkeypatch.setattr(client, "LIST_SECONDS", 0.0)
     artwork.find("gba", "Metroid Fusion (USA).gba", "", "")
     assert len(seen) == 4
+
+
+def test_no_retromanager_is_not_a_complaint(monkeypatch):
+    monkeypatch.setattr(
+        artwork, "settings", dataclasses.replace(artwork.settings, retromanager_url="", online_art=False)
+    )
+    found = artwork.find("gba", "Game.gba", "Game", "")
+    assert found.notes == []
+
+
+def test_libretro_trouble_is_said_plainly(monkeypatch):
+    monkeypatch.setattr(
+        artwork, "settings", dataclasses.replace(artwork.settings, retromanager_url="", online_art=True)
+    )
+
+    def broken(database):
+        raise OSError(30, "Read-only file system", "/data/vcinject")
+
+    monkeypatch.setattr(artwork, "_release_database", broken)
+    notes = " ".join(artwork.find("gba", "Game.gba", "Game", "1234ABCD").notes)
+    assert "Errno" not in notes and "/data" not in notes and "RETRO_" not in notes
+    assert "libretro" in notes
+
+
+def test_picture_lists_fall_back_to_a_temporary_folder(monkeypatch, tmp_path):
+
+    from vcinject import artwork as vc_artwork
+
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        monkeypatch.setattr(vc_artwork, "_cache_dir", lambda: locked / "artwork")
+        monkeypatch.setattr(artwork, "_SPARE_CACHE", None)
+        monkeypatch.setattr(
+            artwork.tempfile if hasattr(artwork, "tempfile") else __import__("tempfile"),
+            "tempdir",
+            str(tmp_path),
+        )
+        artwork._use_writable_cache()
+        folder = vc_artwork._cache_dir()
+        assert folder == tmp_path / "retro-injector-art" and folder.is_dir()
+    finally:
+        locked.chmod(0o700)

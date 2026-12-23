@@ -33,7 +33,7 @@ CARTS = (
 )
 
 ENGINES = (
-    ("auto", "Automatic", "vcinject when its template is installed, else gba2cia"),
+    ("auto", "Automatic", "vcinject once a GBA look (template or banner model) is added, else gba2cia"),
     ("vcinject", "vcinject", "Virtual Console look, every console"),
     ("gba2cia", "gba2cia", "GBA, GB and GBC; ROM-hack patches; plain banner"),
 )

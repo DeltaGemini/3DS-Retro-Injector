@@ -96,6 +96,7 @@ html.js .seg-go { display: none; }
 .alert { padding: 12px 14px; border-radius: 10px; margin: 16px 0 0; font: inherit; font-size: 14px; }
 .alert-error { background: var(--err-soft); color: var(--err); border: 1px solid currentColor; }
 .alert-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid currentColor; }
+.alert-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid currentColor; }
 
 /* forms */
 .lbl { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }

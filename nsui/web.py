@@ -328,15 +328,18 @@ def _form_context(error: str | None = None, query=None) -> dict:
             }
         )
     look_ready = ready.get("gba", {}).get("look", False) or bool(default_model)
+    storage_ok = not (
+        first_run.writable(Path(settings.data_dir)) or first_run.writable(Path(settings.vc_data_dir))
+    )
+    if look_ready:
+        auto_tag, vc_tag = "Will use vcinject", "GBA look ready"
+    elif not storage_ok:
+        auto_tag, vc_tag = "Will use gba2cia: no storage for a GBA look", "Needs storage: see Setup"
+    else:
+        auto_tag, vc_tag = "Will use gba2cia until a GBA look is added", "No GBA look yet: plain banner"
     engine_tags = {
-        "auto": (
-            "Will use vcinject" if look_ready else "Will use gba2cia for GBA",
-            "tag-ok" if look_ready else "",
-        ),
-        "vcinject": (
-            "GBA look ready" if look_ready else "No look yet: plain banner",
-            "tag-ok" if look_ready else "tag-warn",
-        ),
+        "auto": (auto_tag, "tag-ok" if look_ready else ""),
+        "vcinject": (vc_tag, "tag-ok" if look_ready else "tag-warn"),
         "gba2cia": ("Needs nothing", ""),
     }
     gba_names = {k: n for k, n, _d in ui.GBA_COLOURS}
@@ -360,6 +363,7 @@ def _form_context(error: str | None = None, query=None) -> dict:
         "v": v,
         "engines": ui.ENGINES,
         "engine_tags": engine_tags,
+        "storage_ok": storage_ok,
         "engine_name": next(n for k, n, _d in ui.ENGINES if k == v["engine"])
         if v["engine"] in ("auto", "vcinject", "gba2cia")
         else "Automatic",
