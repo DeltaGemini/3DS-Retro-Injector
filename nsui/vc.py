@@ -55,10 +55,32 @@ DONOR_KINDS = {
 MAX_DONOR_BYTES = 64 * 1024 * 1024
 
 
-def _env() -> dict[str, str]:
+def _env(data_dir: str | None = None) -> dict[str, str]:
     env = dict(os.environ)
-    env["VCINJECT_DATA_DIR"] = settings.vc_data_dir
+    env["VCINJECT_DATA_DIR"] = data_dir or settings.vc_data_dir
     return env
+
+
+def _with_look(work: Path, system: str, look: Path) -> str:
+    """A data folder that is the real one, except that ``system``'s look is ``look`` (links only)."""
+    real = Path(settings.vc_data_dir)
+    data = work / "data"
+    data.mkdir()
+    for entry in real.iterdir() if real.is_dir() else ():
+        if entry.name != "templates":
+            (data / entry.name).symlink_to(entry)
+    templates = data / "templates"
+    templates.mkdir()
+    for entry in (real / "templates").iterdir() if (real / "templates").is_dir() else ():
+        if entry.name != "vc_looks":
+            (templates / entry.name).symlink_to(entry)
+    looks = templates / "vc_looks"
+    looks.mkdir()
+    for entry in (real / "templates" / "vc_looks").glob("*.bin"):
+        (looks / entry.name).symlink_to(entry)
+    (looks / f"{system}.bin").unlink(missing_ok=True)
+    (looks / f"{system}.bin").symlink_to(look.resolve())
+    return str(data)
 
 
 def _command() -> list[str]:
@@ -66,7 +88,7 @@ def _command() -> list[str]:
     return [settings.vcinject] if settings.vcinject else [sys.executable, "-m", "nsui.vcinject_ext"]
 
 
-def _run(args: list[str], timeout: int) -> subprocess.CompletedProcess:
+def _run(args: list[str], timeout: int, data_dir: str | None = None) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(  # noqa: S603
             [*_command(), *args],
@@ -74,7 +96,7 @@ def _run(args: list[str], timeout: int) -> subprocess.CompletedProcess:
             text=True,
             timeout=timeout,
             check=False,
-            env=_env(),
+            env=_env(data_dir),
             stdin=subprocess.DEVNULL,
         )
     except FileNotFoundError as exc:
@@ -179,8 +201,10 @@ def _save_arg(save: str, rtc: str) -> str:
     return f"{base}-rtc" if rtc == "on" else base
 
 
-def build(system: str, rom_data: bytes, suffix: str, opts: VcOptions, icon, banner) -> tuple[bytes, str]:
-    """Build one .cia with vcinject. Returns (cia bytes, tool log)."""
+def build(
+    system: str, rom_data: bytes, suffix: str, opts: VcOptions, icon, banner, look: Path | None = None
+) -> tuple[bytes, str]:
+    """Build one .cia with vcinject. Returns (cia bytes, tool log). ``look``: a banner model to wear."""
     if system == "gba":
         ensure_gba_template()
     with tempfile.TemporaryDirectory(prefix="nsui-vc-") as tmp:
@@ -219,7 +243,9 @@ def build(system: str, rom_data: bytes, suffix: str, opts: VcOptions, icon, bann
                 path = work / f"{flag[2:]}{Path(up.name).suffix.lower()}"
                 path.write_bytes(up.data)
                 cmd += [flag, str(path)]
-        done = _run(cmd, settings.build_timeout)
+        data_dir = _with_look(work, system, look) if look is not None else None
+        # Without a chosen model, call _run as before (tests elsewhere stand in for it with two arguments).
+        done = _run(cmd, settings.build_timeout, data_dir) if data_dir else _run(cmd, settings.build_timeout)
         log = _clean(done.stdout + done.stderr, work)
         if done.returncode != 0 or not out.exists():
             raise BuildError(f"vcinject could not build this ROM:\n{log[-1500:]}")

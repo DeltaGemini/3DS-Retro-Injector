@@ -1,160 +1,298 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>3DS Retro Injector: ROM to 3DS CIA</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <main>
-    <nav><strong>3DS Retro Injector</strong> <a href="/">Build</a> <a href="/templates">Templates</a> <a href="/fix">Fix a banner</a></nav>
-    <h1>ROM to 3DS</h1>
-    <p class="lede">Turn a ROM into an installable 3DS title (.cia). GBA, Game Boy, Game Boy Color, NES,
-      SNES and Mega Drive, plus Game Gear, PC Engine and more through RetroArch (see Templates). Use dumps of games you own. Install with FBI on a console running Luma3DS.</p>
-    {% if error %}<pre class="error" role="alert">{{ error }}</pre>{% endif %}
-    <form method="post" action="/build" enctype="multipart/form-data">
-      <label>ROM ({{ rom_exts | join(" ") }})
-        <input type="file" name="rom" accept="{{ rom_exts | join(",") }}" required></label>
-      <label>Title (HOME Menu) <input type="text" name="title" maxlength="40" placeholder="From the file name"></label>
-      <label>Long title <input type="text" name="long_title" maxlength="64" placeholder="Same as the title"></label>
-      <label>Publisher <input type="text" name="publisher" maxlength="40"></label>
-      <label>Plate text: "Released" year
-        <input type="text" name="released" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="From the database"></label>
-      <label>Plate language
-        <select name="plate_lang">{% for l in langs %}<option value="{{ l }}">{{ l }}</option>{% endfor %}</select>
-      </label>
-      <label>Engine
-        <select name="engine">
-          <option value="auto">Automatic: Virtual Console look when its template is installed</option>
-          <option value="vcinject">vcinject: Virtual Console look, every console</option>
-          <option value="gba2cia">gba2cia: GBA, GB and GBC; patches</option>
-        </select>
-      </label>
-      <label>NES emulator
-        <select name="nes_emulator">
-          <option value="auto">Automatic: Nintendo's own when its template is installed</option>
-          <option value="nintendo">Nintendo's NES Virtual Console emulator (experimental)</option>
-          <option value="inject">The emulator inject on the Templates page</option>
-        </select>
-      </label>
-      <label>Save type
-        <select name="save">{% for s in saves %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
-      </label>
-      <label>Clock (RTC)
-        <select name="rtc">{% for r in rtcs %}<option value="{{ r }}">{{ r }}</option>{% endfor %}</select>
-      </label>
-      <details>
-        <summary>Optional: icon, banner, colours, banner sound, patch</summary>
-        <p class="hint">Game Boy and Game Boy Color games run in the Goomba Color emulator unless an emulator
-          template is installed. Then save type and clock are set for you.</p>
-        <label>Icon <input type="file" name="icon" accept="image/*"></label>
-        <label>Banner <input type="file" name="banner" accept="image/*"></label>
-        <fieldset>
-          <legend>3D banner colours</legend>
-          <p class="hint">For Virtual Console-look banners. The shapes come from your banner template; the
-            colour is blended over them so shading and logos stay. Leave a box unticked to keep the
-            template's own colour.</p>
-          <label class="check"><input type="checkbox" name="use_frame_colour" value="1"> Console / frame colour
-            <input type="color" name="frame_colour" value="#5a4fcf"></label>
-          <label class="check"><input type="checkbox" name="use_cart_colour" value="1"> Cartridge colour
-            <input type="color" name="cart_colour" value="#3c3c3c"></label>
+{% extends "base.html" %}
+{% block title %}ROM to 3DS CIA{% endblock %}
+{% block status %}
+<div class="status">
+  <span class="chip {{ 'chip-ok' if look_ready else '' }}">{{ "GBA look ready" if look_ready else "No banner look yet" }}</span>
+  <span class="chip">{{ "Saving to " ~ output_dir if output_dir else "Kept here, last 10" }}</span>
+</div>
+{% endblock %}
+{% block main %}
+<h1>ROM to 3DS</h1>
+<p class="lede">Turn a ROM you own into an installable 3DS title (.cia): Game Boy Advance, Game Boy, Game Boy Color,
+  NES, SNES and Mega Drive, plus {{ retroarch_count }} more consoles through RetroArch. Install it with FBI on a console
+  running Luma3DS.</p>
+{% if error %}<pre class="alert alert-error" role="alert">{{ error }}</pre>{% endif %}
+
+<form class="build" method="post" action="/build" enctype="multipart/form-data"
+      data-build data-defaults="{{ defaults_json }}" data-exts="{{ exts_json }}">
+  <div class="build-main">
+
+    <details class="card sec" open data-sec>
+      <summary class="sec-head"><span class="num">1</span><h2>ROM and title</h2><span class="sec-sum" data-sum="rom">{{ v.title or "No ROM chosen" }}</span></summary>
+      <div class="sec-body">
+        <label class="drop">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"></rect><path d="M8 7h8M8 11h5"></path></svg>
+          <span class="drop-text"><strong data-rom-name>Choose a ROM</strong>
+            <span class="hint" data-rom-info>{{ rom_exts | join(" ") }}</span></span>
+          <span class="drop-act">Choose file</span>
+          <input class="file" type="file" name="rom" accept="{{ rom_exts | join(',') }}" required data-rom>
+        </label>
+        <div class="grid2">
+          <label class="lbl">Title on the HOME Menu
+            <input class="in" type="text" name="title" maxlength="40" placeholder="From the file name" value="{{ v.title }}" data-title></label>
+          <label class="lbl">Publisher
+            <input class="in" type="text" name="publisher" maxlength="40" placeholder="Optional" value="{{ v.publisher }}"></label>
+          <label class="lbl">Released (year on the plate)
+            <input class="in" type="text" name="released" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="From the database" value="{{ v.released }}"></label>
+          <label class="lbl">Plate language
+            <select class="in" name="plate_lang">{% for l in langs %}<option value="{{ l }}" {% if l == v.plate_lang %}selected{% endif %}>{{ lang_names.get(l, l) }}</option>{% endfor %}</select></label>
+        </div>
+        <details class="more">
+          <summary>Long title, icon and banner pictures</summary>
+          <div class="grid2">
+            <label class="lbl">Long title
+              <input class="in" type="text" name="long_title" maxlength="64" placeholder="Same as the title" value="{{ v.long_title }}"></label>
+            <label class="lbl">Icon picture
+              <input class="in" type="file" name="icon" accept="image/*" data-icon></label>
+            <label class="lbl">Banner picture (the screen in the 3D banner)
+              <input class="in" type="file" name="banner" accept="image/*"></label>
+          </div>
+        </details>
+        <details class="more">
+          <summary>Which consoles?</summary>
+          <ul class="consoles">
+            {% for c in consoles %}
+            <li><span>{{ c.name }}{% if c.retroarch %} <span class="hint">RetroArch</span>{% endif %}</span>
+              <span class="hint">{{ c.exts | join(" ") }}</span>
+              <span class="tag {{ 'tag-ok' if c.emulator else 'tag-warn' }}">{{ "Ready" if c.emulator else "Needs a template" }}</span></li>
+            {% endfor %}
+          </ul>
+          <p class="hint">Templates come from your own files: <a href="/templates">add them on Templates</a>.</p>
+        </details>
+      </div>
+    </details>
+
+    <details class="card sec" open data-sec>
+      <summary class="sec-head"><span class="num">2</span><h2>Engine</h2><span class="sec-sum" data-sum="engine">{{ engine_name }}</span></summary>
+      <div class="sec-body">
+        <fieldset class="cards cards-3">
+          <legend class="sr">Engine</legend>
+          {% for key, name, desc in engines %}
+          <label class="pick">
+            <input class="sr" type="radio" name="engine" value="{{ key }}" {% if key == v.engine %}checked{% endif %} data-label="{{ name }}">
+            <span class="pick-name">{{ name }}</span>
+            <span class="hint">{{ desc }}</span>
+            <span class="tag {{ engine_tags[key][1] }}">{{ engine_tags[key][0] }}</span>
+          </label>
+          {% endfor %}
         </fieldset>
-        <label>Banner sound (.wav{% if sox %} .mp3 .ogg .flac{% endif %}; the HOME Menu plays 3 seconds)
-          <input type="file" name="sound" accept=".wav,audio/wav{% if sox %},.mp3,.ogg,.flac,audio/*{% endif %}"></label>
-        <label>Sound starts at (seconds into the file)
-          <input type="text" name="sound_start" inputmode="decimal" pattern="[0-9]{1,4}([.][0-9]{1,3})?" maxlength="8" placeholder="0"></label>
-        <label>ROM-hack patch (.ips .ups .bps; gba2cia engine, GBA only)
-          <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
-      </details>
-      <details>
-        <summary>Nintendo's Game Boy and NES emulators</summary>
-        <p class="hint">Only for games built on Nintendo's own emulator (a GB, GBC or NES Virtual Console
-          title added on the Templates page). "As in the title" keeps what the emulator came with.</p>
-        <label>Game Boy palette (original Game Boy games)
-          <select name="vc_palette">
-            {% for key, name in palettes.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
-          </select>
-        </label>
-        <label>Custom palette: four colours, lightest first
-          <input name="vc_palette_custom" placeholder="#e0f8d0 #88c070 #346856 #081820" maxlength="80"></label>
-        <label>Ghosting (blend each frame with the last)
-          <select name="vc_blur">
-            <option value="keep">As in the title</option>
-            <option value="off">Off</option>
-            <option value="light">Light</option>
-            <option value="strong">Strong</option>
-          </select>
-        </label>
-        <label>Darkening
-          <select name="vc_dark">
-            <option value="keep">As in the title</option>
-            <option value="off">Off: full brightness</option>
-            <option value="nintendo">Nintendo's level</option>
-          </select>
-        </label>
-        <label>NES edge crop in pixels: one number, or top, bottom, left, right
-          <input name="nes_clip" placeholder="As in the title, such as 8 or 8,8,0,0" maxlength="20"></label>
-      </details>
-      <details>
-        <summary>GBA screen and lid close</summary>
-        <p class="hint">For GBA games, and Game Boy games built with Goomba Color. "As built" leaves the
-          engine's own setting.</p>
-        <label>Colour
-          <select name="gba_colour">
-            <option value="keep">As built</option>
-            <option value="vivid">Vivid: the colours the game outputs</option>
-            <option value="sp">GBA SP screen: gamma corrected, like the brighter GBA SP</option>
-            <option value="original">Original Virtual Console: darker, like Nintendo's own</option>
-          </select>
-        </label>
-        <label>Brightness (percent, with a colour above)
-          <input type="number" name="gba_brightness" min="10" max="100" step="1" value="100"></label>
-        <label>Ghosting (blends flicker effects into see-through ones)
-          <select name="ghosting">
-            <option value="keep">As built</option>
-            <option value="off">Off</option>
-            <option value="light">Light</option>
-            <option value="nintendo">Nintendo's level</option>
-          </select>
-        </label>
-        <label>When the lid closes, press
-          <select name="lid">
-            <option value="keep">As built (nothing)</option>
-            <option value="L+R+Select">L+R+Select: the usual sleep combo</option>
-            <option value="custom">These buttons:</option>
-            <option value="none">Nothing</option>
-          </select>
-        </label>
-        <label>Buttons (for "These buttons")
-          <input type="text" name="lid_custom" maxlength="60" placeholder="L+R+Select"></label>
-        <p class="hint">The 3DS presses the buttons for the game when the lid closes. It only sleeps if the
-          game has a sleep function on that combination (some do; sleep patches add one).</p>
-        <label class="check"><input type="checkbox" name="sleep_patch" value="1"> Sleep and reset patch (GBA games)</label>
-        <label>Sleep: hold
-          <input type="text" name="sleep_combo" maxlength="60" value="L+R+Select"></label>
-        <label>Wake: hold
-          <input type="text" name="wake_combo" maxlength="60" value="Select+Start"></label>
-        <label>Restart the game: hold (empty: no reset combo)
-          <input type="text" name="reset_combo" maxlength="60" value="L+R+Select+Start"></label>
-        <p class="hint">Adds a small routine to the ROM that puts the game to sleep (screen and sound off) and
-          restarts it on these buttons. With "As built" above, closing the lid presses the sleep buttons.
-          Games that can't be patched safely are built without it; the build log says so.</p>
-      </details>
-      <details>
-        <summary>Advanced</summary>
-        <label>Mode (gba2cia)
-          <select name="mode">
-            <option value="vc">Virtual Console (GBA hardware, exact speed)</option>
-            <option value="dual">Dual screen (emulator, touch panel)</option>
-          </select>
-        </label>
-        <label>Title ID (16 hex digits) <input type="text" name="title_id" maxlength="16" placeholder="Derived from the ROM"></label>
-        <label>Product code <input type="text" name="product_code" maxlength="16" placeholder="CTR-N-ABCD"></label>
-        <label class="check"><input type="checkbox" name="online" value="1"> Download box art from the internet (vcinject)</label>
-      </details>
-      <button type="submit">Build .cia</button>
-    </form>
-  </main>
-</body>
-</html>
+        <label class="lbl lbl-inline">NES emulator <span class="hint-inline">(NES games only)</span>
+          <select class="in" name="nes_emulator">
+            {% for key, name in [("auto", "Automatic: Nintendo's own when its template is installed"), ("nintendo", "Nintendo's NES Virtual Console emulator (experimental)"), ("inject", "The emulator inject on the Templates page")] %}
+            <option value="{{ key }}" {% if key == v.nes_emulator %}selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select></label>
+      </div>
+    </details>
+
+    <details class="card sec" open data-sec>
+      <summary class="sec-head"><span class="num">3</span><h2>Banner look</h2><span class="sec-sum" data-sum="look">{{ look_summary }}</span></summary>
+      <div class="sec-body">
+        <fieldset class="group">
+          <legend>Model <span class="hint-inline">· your banner models; any model fits any console</span></legend>
+          <div class="cards cards-models">
+            <label class="pick pick-model">
+              <input class="sr" type="radio" name="banner_model" value="" {% if not v.banner_model %}checked{% endif %} data-model-pick data-label="Console's default">
+              <span class="thumb" data-default-thumb>{% if default_model %}<img src="{{ default_model.thumb }}" alt="" width="160" height="100" loading="lazy">{% else %}<span class="thumb-none">Plain banner</span>{% endif %}</span>
+              <span class="pick-name">Console's default</span>
+              <span class="hint" data-default-name>{{ default_label }}</span>
+            </label>
+            {% for m in models %}
+            <label class="pick pick-model">
+              <input class="sr" type="radio" name="banner_model" value="{{ m.id }}" {% if m.id == v.banner_model %}checked{% endif %} data-model-pick data-label="{{ m.name }}">
+              <span class="thumb"><img src="{{ m.thumb }}" alt="" width="160" height="100" loading="lazy"></span>
+              <span class="pick-name">{{ m.name }}</span>
+              <span class="hint">{{ m.source }}</span>
+            </label>
+            {% endfor %}
+            <a class="pick pick-add" href="/templates#models">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+              Add models on Templates</a>
+          </div>
+          {% if not models %}<p class="hint">No banner models yet, so titles get a plain banner from your picture. Add a Virtual Console look or a model on <a href="/templates">Templates</a>.</p>{% endif %}
+        </fieldset>
+
+        {% for group in colour_groups %}
+        <fieldset class="group">
+          <legend>{{ group.legend }} <span class="hint-inline">· <span data-swatch-name="{{ group.pick }}">{{ group.current }}</span></span></legend>
+          <div class="swatches">
+            <label class="sw sw-{{ group.shape }}" title="As the template">
+              <input class="sr" type="radio" name="{{ group.pick }}" value="keep" {% if group.value == "keep" %}checked{% endif %} aria-label="As the template" data-swatch data-label="As the template">
+              <span class="sw-fill sw-keep"></span></label>
+            {% for s in group.presets %}
+            <label class="sw sw-{{ group.shape }}" title="{{ s.name }}">
+              <input class="sr" type="radio" name="{{ group.pick }}" value="{{ s.key }}" {% if group.value == s.key %}checked{% endif %} aria-label="{{ s.name }}" data-swatch data-label="{{ s.name }}" data-hex="{{ s.hex }}">
+              <span class="sw-fill sw-{{ s.key }}"></span></label>
+            {% endfor %}
+            <label class="sw-custom">
+              <input class="sr" type="radio" name="{{ group.pick }}" value="custom" {% if group.value == "custom" %}checked{% endif %} data-swatch data-label="Custom" data-custom>
+              <span class="sw-rainbow sw-rainbow-{{ group.shape }}"></span>Custom
+              <input class="colour" type="color" name="{{ group.field }}" value="{{ group.custom }}" aria-label="{{ group.legend }}: custom colour" data-custom-colour></label>
+          </div>
+        </fieldset>
+        {% endfor %}
+        <p class="hint">The shapes, shading and logos come from the model; the colour is blended over them.</p>
+
+        <div class="sound">
+          <div class="sound-head">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path></svg>
+            <label class="lbl lbl-inline">Banner sound
+              <input class="in" type="file" name="sound" accept=".wav,audio/wav{% if sox %},.mp3,.ogg,.flac,audio/*{% endif %}" data-sound></label>
+            <span class="hint">.wav{% if sox %} .mp3 .ogg .flac{% endif %} · the HOME Menu plays 3 seconds</span>
+          </div>
+          <div class="wave" data-wave hidden>
+            <canvas width="720" height="64" data-wave-canvas></canvas>
+            <p class="hint" data-wave-info></p>
+          </div>
+          <div class="sound-row">
+            <label class="lbl lbl-narrow">Start at (seconds)
+              <input class="in" type="text" name="sound_start" inputmode="decimal" pattern="[0-9]{1,4}([.][0-9]{1,3})?" maxlength="8" placeholder="0" value="{{ v.sound_start }}" data-sound-start></label>
+            <button class="btn" type="button" data-play hidden>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15L19.5 12z"></path></svg>Play the 3 seconds</button>
+            <p class="hint grow">Type the start time<span class="js-only">, or drag the window on the waveform</span>. Stereo, faded out at the end.</p>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card sec" open data-sec>
+      <summary class="sec-head"><span class="num">4</span><h2>GBA screen and lid close</h2><span class="sec-sum" data-sum="gba">{{ gba_summary }}</span></summary>
+      <div class="sec-body">
+        <p class="hint">For GBA games, and Game Boy games built with Goomba Color. "As built" leaves the engine's own setting.</p>
+        <fieldset class="group">
+          <legend>Colour</legend>
+          <div class="cards cards-4">
+            {% for key, name, desc in gba_colours %}
+            <label class="pick">
+              <input class="sr" type="radio" name="gba_colour" value="{{ key }}" {% if key == v.gba_colour %}checked{% endif %} data-gba-colour data-label="{{ name }}">
+              <img class="screen-thumb" src="/preview/gba-screen.png?colour={{ key }}&amp;brightness=100" alt="" width="120" height="80" loading="lazy">
+              <span class="pick-name">{{ name }}</span>
+              <span class="hint">{{ desc }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <div class="row-wrap">
+          <label class="lbl grow"><span>Brightness · <output data-bright-out>{{ v.gba_brightness }}</output>% <span class="hint-inline">(with a colour above)</span></span>
+            <input class="range" type="range" name="gba_brightness" min="10" max="100" step="1" value="{{ v.gba_brightness }}" data-bright></label>
+          <fieldset class="group grow ghost">
+            <legend>Ghosting</legend>
+            <div class="seg seg-form">
+              {% for key, name in ghosting %}
+              <label><input class="sr" type="radio" name="ghosting" value="{{ key }}" {% if key == v.ghosting %}checked{% endif %} data-label="{{ name }}">{{ name }}</label>
+              {% endfor %}
+            </div>
+          </fieldset>
+        </div>
+        <fieldset class="group lid">
+          <legend>When the lid closes, press</legend>
+          <div class="pills">
+            {% for key, name in lids %}
+            <label class="pill"><input class="sr" type="radio" name="lid" value="{{ key }}" {% if key == v.lid %}checked{% endif %} data-label="{{ name }}">{{ name }}</label>
+            {% endfor %}
+          </div>
+          <div class="lid-buttons">
+            <span class="hint">With "Choose buttons…":</span>
+            {% for b in lid_buttons %}
+            <label class="check-box"><input type="checkbox" name="lid_buttons" value="{{ b }}" {% if b in v.lid_buttons %}checked{% endif %}>{{ b }}</label>
+            {% endfor %}
+          </div>
+          <p class="hint">The 3DS presses these for the game when the lid closes. The game only sleeps if it has a sleep function on that combination (some do; the sleep patch below adds one).</p>
+        </fieldset>
+        <div class="sleep">
+          <label class="check"><input type="checkbox" name="sleep_patch" value="1" {% if v.sleep_patch %}checked{% endif %}> Sleep and reset patch (GBA games)</label>
+          <div class="grid3 sleep-combos">
+            <label class="lbl">Sleep: hold <input class="in" type="text" name="sleep_combo" maxlength="60" value="{{ v.sleep_combo }}"></label>
+            <label class="lbl">Wake: hold <input class="in" type="text" name="wake_combo" maxlength="60" value="{{ v.wake_combo }}"></label>
+            <label class="lbl">Restart the game: hold <input class="in" type="text" name="reset_combo" maxlength="60" value="{{ v.reset_combo }}" placeholder="Empty: no reset"></label>
+          </div>
+          <p class="hint">Adds a small routine to the ROM that puts the game to sleep (screen and sound off) and restarts it on these buttons. With "As built" above, closing the lid presses the sleep buttons. Games that can't be patched safely are built without it; the build log says so.</p>
+        </div>
+      </div>
+    </details>
+
+    <details class="card sec" data-sec>
+      <summary class="sec-head"><span class="num">5</span><h2>Nintendo's Game Boy and NES emulators</h2><span class="sec-sum">{{ vc_summary }}</span></summary>
+      <div class="sec-body">
+        <p class="hint">Only for games built on Nintendo's own emulator (a GB, GBC or NES Virtual Console title added on the Templates page). "As in the title" keeps what the emulator came with.</p>
+        <fieldset class="group">
+          <legend>Game Boy palette <span class="hint-inline">(original Game Boy games)</span></legend>
+          <div class="pals">
+            {% for key, name in palettes.items() %}
+            <label class="pal">
+              <input class="sr" type="radio" name="vc_palette" value="{{ key }}" {% if key == v.vc_palette %}checked{% endif %}>
+              <span class="pal-strip">{% if key in palette_shades %}{% for i in range(4) %}<span class="pal-{{ key }}-{{ i }}"></span>{% endfor %}{% elif key == "keep" %}<span class="sw-keep"></span>{% else %}<span class="sw-rainbow"></span>{% endif %}</span>
+              <span class="pal-name">{{ name }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <label class="lbl">Custom palette: four colours, lightest first
+            <input class="in" type="text" name="vc_palette_custom" maxlength="80" placeholder="#e0f8d0 #88c070 #346856 #081820" value="{{ v.vc_palette_custom }}"></label>
+        </fieldset>
+        <div class="grid2">
+          <label class="lbl">Ghosting (blend each frame with the last)
+            <select class="in" name="vc_blur">
+              {% for key, name in [("keep", "As in the title"), ("off", "Off"), ("light", "Light"), ("strong", "Strong")] %}<option value="{{ key }}" {% if key == v.vc_blur %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></label>
+          <label class="lbl">Darkening
+            <select class="in" name="vc_dark">
+              {% for key, name in [("keep", "As in the title"), ("off", "Off: full brightness"), ("nintendo", "Nintendo's level")] %}<option value="{{ key }}" {% if key == v.vc_dark %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></label>
+          <label class="lbl">NES edge crop in pixels: one number, or top, bottom, left, right
+            <input class="in" type="text" name="nes_clip" maxlength="20" placeholder="As in the title, such as 8 or 8,8,0,0" value="{{ v.nes_clip }}"></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="card sec" data-sec>
+      <summary class="sec-head"><span class="num">6</span><h2>Advanced</h2><span class="sec-sum">{{ advanced_summary }}</span></summary>
+      <div class="sec-body">
+        <div class="grid2">
+          <label class="lbl">Save type
+            <select class="in" name="save">{% for s in saves %}<option value="{{ s }}" {% if s == v.save %}selected{% endif %}>{{ save_names.get(s, s) }}</option>{% endfor %}</select></label>
+          <label class="lbl">Clock (RTC)
+            <select class="in" name="rtc">{% for r in rtcs %}<option value="{{ r }}" {% if r == v.rtc %}selected{% endif %}>{{ rtc_names.get(r, r) }}</option>{% endfor %}</select></label>
+          <label class="lbl">Mode (gba2cia)
+            <select class="in" name="mode">
+              <option value="vc" {% if v.mode == "vc" %}selected{% endif %}>Virtual Console (GBA hardware, exact speed)</option>
+              <option value="dual" {% if v.mode == "dual" %}selected{% endif %}>Dual screen (emulator, touch panel)</option>
+            </select></label>
+          <label class="lbl">ROM-hack patch (.ips .ups .bps; gba2cia, GBA only)
+            <input class="in" type="file" name="patch" accept=".ips,.ups,.bps"></label>
+          <label class="lbl">Title ID (16 hex digits)
+            <input class="in" type="text" name="title_id" maxlength="16" placeholder="Derived from the ROM" value="{{ v.title_id }}"></label>
+          <label class="lbl">Product code
+            <input class="in" type="text" name="product_code" maxlength="16" placeholder="CTR-N-ABCD" value="{{ v.product_code }}"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="online" value="1" {% if v.online %}checked{% endif %}> Download box art from the internet (vcinject)</label>
+        <p class="hint">Game Boy and Game Boy Color games run in Goomba Color unless an emulator template is installed; then the save type and clock are set for you.</p>
+      </div>
+    </details>
+  </div>
+
+  <aside class="build-side" aria-label="Preview">
+    <div class="card preview">
+      <div class="preview-head"><h2>Preview</h2><span class="tag tag-accent" data-viewer-tag hidden>3D</span>
+        <span class="hint push" data-viewer-hint></span></div>
+      <div class="viewer" data-viewer data-scene="{{ preview_scene or '' }}">
+        {% if preview_still %}<img class="still" src="{{ preview_still }}" alt="The banner with the chosen model and colours" width="320" height="200" data-still>{% endif %}
+        <div class="viewer-empty" data-viewer-empty {% if preview_still %}hidden{% endif %}><p>No banner model for this console.</p><p class="hint">It gets a plain banner. <a href="/templates#models">Add a model</a></p></div>
+      </div>
+      <div class="icon-row">
+        <div class="icon-box"><img alt="" width="48" height="48" data-icon-img hidden><span class="icon-none" data-icon-none>Icon</span></div>
+        <div class="grow"><div class="icon-title" data-title-out>{{ v.title or "Game title" }}</div>
+          <div class="hint">Icon: your picture, else made from the game · 48 × 48</div></div>
+      </div>
+      <div class="gba-prev">
+        <div class="gba-prev-head"><span>GBA screen</span><span class="hint push" data-gba-out>{{ gba_colour_name }} · {{ v.gba_brightness }}%</span></div>
+        <img class="gba-screen" src="/preview/gba-screen.png?colour={{ v.gba_colour }}&amp;brightness={{ v.gba_brightness }}" alt="A test picture with the chosen screen colour" width="240" height="160" data-gba-img>
+        <p class="hint">A made-up test picture through the colour table the build writes. The console's own screen differs.</p>
+      </div>
+      <button class="btn btn-wide js-hide" type="submit" formaction="/" formmethod="get" formnovalidate formenctype="application/x-www-form-urlencoded">Refresh preview</button>
+      <p class="hint js-hide">Refreshing keeps your choices but not the chosen files.</p>
+    </div>
+    <button class="btn-primary" type="submit">Build .cia</button>
+    <p class="hint center">Usually under a minute. {{ "Saved to " ~ output_dir ~ " and offered" if output_dir else "Offered" }} for download.</p>
+  </aside>
+</form>
+{% endblock %}

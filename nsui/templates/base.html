@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="{{ 'light dark' if theme == 'auto' else theme }}">
+  <title>3DS Retro Injector: {% block title %}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+  <script src="/static/app.js?v={{ version }}" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect class="brand-shell" x="2" y="5" width="22" height="16" rx="5"></rect><rect class="brand-screen" x="8" y="8" width="10" height="7" rx="1.5"></rect></svg>
+        3DS Retro Injector</a>
+      <nav aria-label="Main" class="nav">
+        <a href="/" {% if active == "build" %}aria-current="page"{% endif %}>Build</a>
+        <a href="/templates" {% if active == "templates" %}aria-current="page"{% endif %}>Templates</a>
+        <a href="/fix" {% if active == "fix" %}aria-current="page"{% endif %}>Fix a banner</a>
+      </nav>
+      {% block status %}{% endblock %}
+      <form class="theme" method="post" action="/theme" data-theme-form>
+        <input type="hidden" name="next" value="{{ request.url.path }}">
+        <fieldset class="seg">
+          <legend class="sr">Theme</legend>
+          {% for t in themes %}
+          <label><input class="sr" type="radio" name="theme" value="{{ t }}" {% if t == theme %}checked{% endif %}>{{ t | capitalize }}</label>
+          {% endfor %}
+        </fieldset>
+        <button class="seg-go" type="submit">Set</button>
+      </form>
+    </div>
+  </header>
+  <main class="wrap page">
+    {% block main %}{% endblock %}
+  </main>
+  <footer class="wrap foot"><p class="hint">3DS Retro Injector {{ version }} · use dumps of games you own · nothing is checked on a console here</p></footer>
+</body>
+</html>

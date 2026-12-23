@@ -65,3 +65,25 @@ def qr_svg(text: str) -> bytes:
     out = io.BytesIO()
     segno.make(text, error="m").save(out, kind="svg", scale=6, border=4, dark="#000", light="#fff")
     return out.getvalue()
+
+
+def recent(limit: int = KEEP) -> list[dict]:
+    """The newest builds in the folder: name, size in MiB, when (local time, to the minute)."""
+    import time
+
+    try:
+        paths = [p for p in folder().glob("*.cia") if p.is_file() and find(p.name)]
+        paths.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        return []
+    out = []
+    for path in paths[:limit]:
+        st = path.stat()
+        out.append(
+            {
+                "name": path.name,
+                "size_mib": f"{st.st_size / (1024 * 1024):.1f}",
+                "when": time.strftime("%d %b %Y %H:%M", time.localtime(st.st_mtime)),
+            }
+        )
+    return out
