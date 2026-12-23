@@ -141,6 +141,10 @@ def _setup_nintendo(argv: list[str]) -> int:
 
 NES_EMULATOR = "auto"
 VC_CONFIG: dict[tuple[str, str], str] = {}  # config.ini values for Nintendo's emulators (nsui.vc_config)
+PLATE: tuple[str, str] | None = (
+    None  # (title, second line) for the Virtual Console plate; "" keeps vcinject's
+)
+GB_PATCH: bytes | None = None  # a Game Boy VC .patch file for Nintendo's Game Boy emulator
 
 
 def _with_config(template):
@@ -249,6 +253,48 @@ def build_nes_vc(options, log=print):
     return builder.BuildResult(c.output, c.title_id, c.product_code, None, c.warnings)
 
 
+def _wrap_plate() -> None:
+    """The 3D banner's plate says PLATE instead of the title and "Released ..." line vcinject writes."""
+    from vcinject import vcbanner
+
+    if getattr(vcbanner._replace_plate, "_nsui_plate", False):
+        return
+    original = vcbanner._replace_plate
+
+    def replace(cgfx_data, title, subtitle):
+        if PLATE is not None:
+            title, subtitle = PLATE[0] or title, PLATE[1] or subtitle
+        return original(cgfx_data, title, subtitle)
+
+    replace._nsui_plate = True
+    vcbanner._replace_plate = replace
+
+
+def _wrap_gb_patch() -> None:
+    """Nintendo's Game Boy emulator gets GB_PATCH as the game's .patch file instead of an empty one."""
+    from vcinject import gbvc
+
+    cls = gbvc.GbVcTemplate
+    if getattr(cls.build, "_nsui_patch", False):
+        return
+    original = cls.build
+
+    def build(self, *args, **kwargs):
+        if GB_PATCH is None:
+            return original(self, *args, **kwargs)
+        empty = gbvc._EMPTY_PATCH
+        gbvc._EMPTY_PATCH = GB_PATCH
+        try:
+            out = original(self, *args, **kwargs)
+        finally:
+            gbvc._EMPTY_PATCH = empty
+        print(f"Game Boy VC patch file: added ({len(GB_PATCH)} bytes)")
+        return out
+
+    build._nsui_patch = True
+    cls.build = build
+
+
 def _wrap_build() -> None:
     """Send .nes builds to Nintendo's emulator when it is set up and wanted."""
     from vcinject import builder, cli
@@ -289,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         print("error: vcinject is not installed in this container.", file=sys.stderr)
         return 1
     register()
-    global NES_EMULATOR, FORWARDER_OPTIONS
+    global NES_EMULATOR, FORWARDER_OPTIONS, PLATE, GB_PATCH
     if "--nes-emulator" in argv:
         i = argv.index("--nes-emulator")
         NES_EMULATOR = argv[i + 1] if i + 1 < len(argv) else ""
@@ -315,9 +361,33 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: --forwarder-options: {exc}", file=sys.stderr)
             return 2
         del argv[i : i + 2]
+    if "--plate-text" in argv:
+        import json
+
+        i = argv.index("--plate-text")
+        try:
+            raw = json.loads(argv[i + 1])
+            PLATE = (str(raw.get("title", "")), str(raw.get("subtitle", "")))
+        except (IndexError, ValueError, TypeError, AttributeError):
+            print(
+                'error: --plate-text takes JSON such as {"title": "Golden Sun", "subtitle": "2001"}',
+                file=sys.stderr,
+            )
+            return 2
+        del argv[i : i + 2]
+    if "--gb-patch" in argv:
+        i = argv.index("--gb-patch")
+        try:
+            GB_PATCH = Path(argv[i + 1]).read_bytes()
+        except (IndexError, OSError) as exc:
+            print(f"error: --gb-patch: {exc}", file=sys.stderr)
+            return 2
+        del argv[i : i + 2]
     _wrap_build()
     _wrap_templates()
     _wrap_forwarders()
+    _wrap_plate()
+    _wrap_gb_patch()
     if argv[:2] == ["setup", "--gbvc-donor"]:
         try:
             return _setup_nintendo(argv)

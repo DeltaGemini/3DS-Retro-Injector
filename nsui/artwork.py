@@ -117,6 +117,9 @@ class Found:
     matched: str = ""  # what was matched, for the page: "Metroid Fusion (USA), in RetroManager"
     exact: bool = False  # matched by file name or checksum: safe to pick for the owner
     notes: list[str] | None = None
+    game: str = ""  # the matched game's name, e.g. "Legend of Zelda, The - A Link to the Past (USA)"
+    year: str = ""
+    publisher: str = ""
 
     def suggested(self, order: tuple[str, ...]) -> str:
         for label in order:
@@ -133,7 +136,41 @@ class Found:
             "banner": self.suggested(BANNER_ORDER) if self.exact else "",
             "icon": self.suggested(ICON_ORDER) if self.exact else "",
             "notes": self.notes or [],
+            "game": self.details() if self.exact else {},
         }
+
+    def details(self) -> dict:
+        """What the build form can fill in: titles from the game's name, and its year and publisher."""
+        if not self.game:
+            return {}
+        long_title = display_title(self.game)
+        return {
+            "title": short_title(long_title),
+            "long_title": long_title[:64],
+            "year": self.year if re.fullmatch(r"\d{4}", self.year or "") else "",
+            "publisher": (self.publisher or "")[:40],
+        }
+
+
+def display_title(name: str) -> str:
+    """A database name as people write it: "Legend of Zelda, The - X (USA)" -> "The Legend of Zelda - X"."""
+    name = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", name).strip()
+    parts = []
+    for part in name.split(" - "):
+        m = re.fullmatch(r"(.+), (The|A|An|Le|La|Les|Der|Die|Das|El|Il)", part.strip())
+        parts.append(f"{m.group(2)} {m.group(1)}" if m else part.strip())
+    return " - ".join(p for p in parts if p)
+
+
+def short_title(title: str, limit: int = 40) -> str:
+    """The HOME Menu title: the whole name if it fits, else the part before " - " or ": "."""
+    if len(title) <= limit:
+        return title
+    for sep in (" - ", ": "):
+        head = title.split(sep, 1)[0]
+        if len(head) <= limit:
+            return head
+    return title[:limit].rstrip()
 
 
 def _norm(text: str) -> str:
@@ -269,7 +306,9 @@ def find_in_retromanager(system: str, rom_name: str, title: str) -> Found | None
                 if isinstance(game.get(field), str) and game[field] and _safe_rm_path(game[field])
             ]
             if pictures:
-                return Found(pictures, f"{game.get('name') or game.get('path')}, in RetroManager", is_exact)
+                found = Found(pictures, f"{game.get('name') or game.get('path')}, in RetroManager", is_exact)
+                found.game = str(game.get("name") or Path(str(game.get("path", ""))).stem)
+                return found
     return None
 
 
@@ -319,7 +358,25 @@ def find_by_checksum(system: str, crc: str, rom_name: str) -> Found | None:
         return None
     pictures = [Picture(f"lr:{kind}:{database}:{match.name}", label, "libretro") for kind, label in LR_KINDS]
     how = "checksum" if match.method == "crc" else "file name"
-    return Found(pictures, f"{match.name}, by its {how} (libretro)", match.method in ("crc", "filename"))
+    found = Found(pictures, f"{match.name}, by its {how} (libretro)", match.method in ("crc", "filename"))
+    found.game = match.name
+    found.year, found.publisher = _year_and_publisher(database, crc)
+    return found
+
+
+def _year_and_publisher(database: str, crc: str) -> tuple[str, str]:
+    """From libretro's metadata lists (vcinject downloads and keeps them). Empty when unknown."""
+    if not crc:
+        return "", ""
+    try:
+        from vcinject.artwork import _metadata
+
+        return (
+            _metadata("releaseyear", [crc], database) or "",
+            _metadata("publisher", [crc], database) or "",
+        )
+    except Exception:  # noqa: BLE001 - offline, or an older vcinject: the form just stays empty
+        return "", ""
 
 
 # --- finding and fetching ----------------------------------------------------------------------------
@@ -339,6 +396,9 @@ def find(system: str, rom_name: str, title: str, crc: str) -> Found:
             continue
         if found:
             found.notes = notes
+            database = DATABASES.get(system)
+            if found.exact and not found.year and crc and database and settings.online_art:
+                found.year, found.publisher = _year_and_publisher(database, crc.strip().upper())
             return found
     if not settings.retromanager_url:
         notes.append("RetroManager isn't set up (RETRO_RETROMANAGER_URL).")

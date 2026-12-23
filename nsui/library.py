@@ -23,7 +23,7 @@ from pathlib import Path
 from nsui.config import WRITABLE_HINT, settings
 from nsui.runner import Upload
 
-SLOTS = ("rom", "patch", "icon", "banner", "sound", "fw_border", "fw_bottom")
+SLOTS = ("rom", "patch", "icon", "banner", "sound", "fw_border", "fw_bottom", "gb_patch")
 PID = re.compile(r"p-[a-z0-9-]{1,40}")
 MAX_VALUE = 4000  # the longest form field (fw_settings, fw_core)
 

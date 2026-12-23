@@ -265,6 +265,8 @@ function setupBuild() {
     $("[data-rom-name]", form).textContent = f.name;
     $("[data-rom-info]", form).textContent = `${found ? found[1] : "Unknown console"} · ${(f.size / 1048576).toFixed(1)} MiB`;
     title.placeholder = f.name.replace(/\.[^.]+$/, "").slice(0, 40);
+    const name = displayTitle(f.name.replace(/\.[^.]+$/, ""));
+    autoFill(form, { title: shortTitle(name), long_title: name.length > 40 ? name.slice(0, 64) : "" });
     updateDefault();
     updateTitle();
     updateLook();
@@ -275,6 +277,7 @@ function setupBuild() {
     sum("rom", t);
   };
   title.addEventListener("input", updateTitle);
+  form.addEventListener("input", (e) => { if (e.isTrusted && e.target.dataset) delete e.target.dataset.auto; });
 
   // Engine summary
   form.addEventListener("change", (e) => { if (e.target.name === "engine") sum("engine", label("engine")); });
@@ -503,6 +506,11 @@ function setupArt(form, getSystem, onIcon) {
       if (!slots.banner.value && found.banner) slots.banner.value = found.banner;
       if (!slots.icon.value && found.icon) slots.icon.value = found.icon;
     }
+    const game = found.game || {};
+    if (game.title && rom.files[0]) {
+      autoFill(form, { title: game.title, long_title: game.long_title !== game.title ? game.long_title : "",
+                       publisher: game.publisher, released: game.year });
+    }
     const notes = (found.notes || []).join(" ");
     status.textContent = found.pictures.length
       ? `${found.matched}.${found.exact ? "" : " Not sure it's the same game: pick only if it is."} ${notes}`
@@ -518,6 +526,35 @@ function setupArt(form, getSystem, onIcon) {
     grid.replaceChildren(...[...new Set(pre)].map((r) => card(describe(r))));
     mark();
     if (project) look();
+  }
+}
+
+/* ---------- game details filled in from the ROM ---------- */
+
+// "Legend of Zelda, The - A Link to the Past (USA) [b]" -> "The Legend of Zelda - A Link to the Past"
+function displayTitle(name) {
+  return name.replace(/\s*[([][^)\]]*[)\]]/g, "").trim().split(" - ")
+    .map((p) => p.trim().replace(/^(.+), (The|A|An|Le|La|Les|Der|Die|Das|El|Il)$/, "$2 $1"))
+    .filter(Boolean).join(" - ");
+}
+
+function shortTitle(title, limit = 40) {
+  if (title.length <= limit) return title;
+  for (const sep of [" - ", ": "]) {
+    const head = title.split(sep)[0];
+    if (head.length <= limit) return head;
+  }
+  return title.slice(0, limit).trim();
+}
+
+// Fill fields the owner left empty, or that were filled in here before (typing in one keeps it).
+function autoFill(form, values) {
+  for (const [name, value] of Object.entries(values)) {
+    const el = form.elements[name];
+    if (!el || (el.value.trim() && !el.dataset.auto)) continue;
+    el.value = value || "";
+    if (value) el.dataset.auto = "1"; else delete el.dataset.auto;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
   }
 }
 

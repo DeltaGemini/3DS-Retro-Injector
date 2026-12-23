@@ -73,6 +73,14 @@ Under the pictures, *Icon picture* chooses **Fill the square** (the picture is c
 as before) or **Whole picture** (all of it, over a blurred copy of itself: better for tall box art),
 and *Icon frame* turns vcinject's Virtual Console frame around the icon off.
 
+Choosing a ROM fills in the title from its file name. When the game matches by checksum, the title,
+long title, publisher and release year come from the database instead. Fields you type in are never
+overwritten.
+
+*Banner picture* fills the banner's screen, cropped from the middle (the two sliders move the crop), or
+shows the **whole picture** with black bars. *Plate text* (under the pictures) replaces the title and
+"Released <year>" on the plate of 3D Virtual Console banners, in every language.
+
 A match by file name or checksum picks the title screen for the banner and the box art for the icon
 for you; a match by title only offers them. Pictures pass through this server, so RetroManager's
 address and sign-in never reach the browser.

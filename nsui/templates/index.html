@@ -59,7 +59,26 @@
               <option value="vc" {% if v.icon_frame == "vc" %}selected{% endif %}>Virtual Console frame</option>
               <option value="none" {% if v.icon_frame == "none" %}selected{% endif %}>No frame</option>
             </select></label>
+          <label class="lbl">Banner picture
+            <select class="in" name="banner_fit">
+              <option value="crop" {% if v.banner_fit == "crop" %}selected{% endif %}>Fill the screen (crops the edges)</option>
+              <option value="whole" {% if v.banner_fit == "whole" %}selected{% endif %}>Whole picture (black bars)</option>
+            </select></label>
+          <div class="lbl">Banner crop position <span class="hint">(when filling: move the crop off the middle)</span>
+            <label class="hint">Left ← → right <input class="in" type="range" name="banner_x" min="-100" max="100" step="5" value="{{ v.banner_x }}"></label>
+            <label class="hint">Top ↑ ↓ bottom <input class="in" type="range" name="banner_y" min="-100" max="100" step="5" value="{{ v.banner_y }}"></label>
+          </div>
         </div>
+        <details class="more" {% if v.plate_title or v.plate_subtitle %}open{% endif %}>
+          <summary>Plate text (3D Virtual Console banners)</summary>
+          <p class="hint">The plate under the 3D model normally shows the title and "Released &lt;year&gt;" in each console language. Words here replace them in every language. Leave a line empty to keep it.</p>
+          <div class="grid2">
+            <label class="lbl">First line
+              <input class="in" type="text" name="plate_title" maxlength="64" placeholder="The title" value="{{ v.plate_title }}"></label>
+            <label class="lbl">Second line
+              <input class="in" type="text" name="plate_subtitle" maxlength="64" placeholder="Released &lt;year&gt;" value="{{ v.plate_subtitle }}"></label>
+          </div>
+        </details>
         <details class="more">
           <summary>Long title, icon and banner pictures</summary>
           <div class="grid2">
@@ -263,6 +282,9 @@
             </select></label>
           <label class="lbl">NES edge crop in pixels: one number, or top, bottom, left, right
             <input class="in" type="text" name="nes_clip" maxlength="20" placeholder="As in the title, such as 8 or 8,8,0,0" value="{{ v.nes_clip }}"></label>
+          <label class="lbl">Game Boy patch file (<code>.patch</code>, optional)
+            <input class="in" type="file" name="gb_patch" accept=".patch,text/plain">
+            <span class="hint">A Game Boy Virtual Console title's own fixes for its game (trading, palettes, flashing), from your own dump. Without one the game gets an empty file, as before.</span></label>
         </div>
       </div>
     </details>

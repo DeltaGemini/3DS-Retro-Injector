@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from nsui import (
+    banner_fit,
     banner_fix,
     banner_look,
     bcwav,
@@ -84,6 +85,14 @@ class Options:
     reset_combo: str = gba_sleep.DEFAULT_RESET  # empty = no reset combo
     icon_fit: str = "crop"  # crop: fill the square; whole: all of the picture (nsui.icon_fit)
     icon_frame: bool = True  # the Virtual Console frame around the icon (vcinject)
+    banner_fit: str = (
+        "crop"  # crop: fill the screen (moved by banner_x/y); whole: black bars (nsui.banner_fit)
+    )
+    banner_x: int = 0
+    banner_y: int = 0
+    plate_title: str = ""  # the 3D banner's plate text; empty = the title and "Released <year>"
+    plate_subtitle: str = ""
+    gb_patch: bytes = b""  # a Game Boy VC .patch file for Nintendo's Game Boy emulator
     version: str = ""  # major.minor.micro; empty = keep the build's
     hide_activity: bool = False  # don't record play time in the Activity Log
 
@@ -101,6 +110,15 @@ class Options:
         self.title_version()
         if self.icon_fit not in icon_fit.FITS:
             raise BuildError("Unknown icon fit.")
+        if self.banner_fit not in banner_fit.FITS or not all(
+            -100 <= n <= 100 for n in (self.banner_x, self.banner_y)
+        ):
+            raise BuildError("Unknown banner picture position.")
+        for text, what in ((self.plate_title, "plate title"), (self.plate_subtitle, "plate's second line")):
+            if len(text) > 64 or any(ord(c) < 32 for c in text):
+                raise BuildError(f"The {what} must be 64 characters or fewer, on one line.")
+        if self.gb_patch and (len(self.gb_patch) > 1024 * 1024 or b"\0" in self.gb_patch):
+            raise BuildError("The Game Boy patch file must be a text .patch file of 1 MiB or less.")
         if self.released and not re.fullmatch(r"\d{4}", self.released):
             raise BuildError("The release year must be four digits.")
         if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
@@ -232,6 +250,9 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
         vc_config={f"{sec}/{key}": v for (sec, key), v in opts.vc_settings().changes().items()},
         forwarder=opts.forwarder_options(),
         icon_frame=opts.icon_frame,
+        plate_title=opts.plate_title,
+        plate_subtitle=opts.plate_subtitle,
+        gb_patch=opts.gb_patch,
     )
     model = models.for_build(system, opts.banner_model)
     try:
@@ -287,7 +308,22 @@ def build_cia(
             icon = Upload("icon.png", icon_fit.whole(icon.data))
         except icon_fit.IconFitError as exc:
             raise BuildError(str(exc)) from exc
+    if banner is not None and banner_fit.needed(opts.banner_fit, opts.banner_x, opts.banner_y):
+        try:
+            banner = Upload(
+                "banner.png",
+                banner_fit.fit(banner.data, system or "gba", opts.banner_fit, opts.banner_x, opts.banner_y),
+            )
+        except banner_fit.BannerFitError as exc:
+            raise BuildError(str(exc)) from exc
+    if opts.gb_patch and system not in ("gb", "gbc"):
+        raise BuildError("A Game Boy patch file only works with Game Boy and Game Boy Color games.")
     stem, cia, log = _build_cia(rom, opts, patch, icon, banner)
+    if opts.gb_patch and "Game Boy VC patch file: added" not in log:
+        log += (
+            "\nThe Game Boy patch file was not used: only Nintendo's Game Boy emulator reads one "
+            "(add a Game Boy Virtual Console template on the Templates page)."
+        )
     gba_note = ""
     if system in ("gba", "gb", "gbc"):  # GB/GBC built through Goomba are GBA titles too
         cia, gba_note = gba_footer.apply_to_built_cia(cia, _gba_settings(opts))

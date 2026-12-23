@@ -216,3 +216,41 @@ def test_routes_and_a_build_with_picked_pictures(client, fake_tool, rm, monkeypa
 def test_page_shows_the_picker(client, rm):
     page = client.get("/").text
     assert "data-art-ready" in page and "RetroManager" in page
+
+
+@pytest.mark.parametrize(
+    ("name", "long", "short"),
+    [
+        ("Golden Sun (USA, Europe)", "Golden Sun", "Golden Sun"),
+        (
+            "Legend of Zelda, The - A Link to the Past & Four Swords (USA) [b]",
+            "The Legend of Zelda - A Link to the Past & Four Swords",
+            "The Legend of Zelda",
+        ),
+        (
+            "Pokemon - Fire Red Version (USA, Europe) (Rev 1)",
+            "Pokemon - Fire Red Version",
+            "Pokemon - Fire Red Version",
+        ),
+    ],
+)
+def test_titles_from_database_names(name, long, short):
+    assert artwork.display_title(name) == long
+    assert artwork.short_title(long) == short
+
+
+def test_checksum_match_fills_the_game_details(rm, monkeypatch):
+    monkeypatch.setattr(artwork, "_release_database", lambda db: FakeDb())
+    monkeypatch.setattr(artwork, "_year_and_publisher", lambda db, crc: ("2001", "Nintendo"))
+    game = artwork.find("gba", "golden.gba", "", "1234abcd").to_dict()["game"]
+    assert game == {
+        "title": "Golden Sun",
+        "long_title": "Golden Sun",
+        "year": "2001",
+        "publisher": "Nintendo",
+    }
+
+
+def test_a_guess_fills_nothing(rm):
+    found = artwork.find("gba", "", "metroid", "")
+    assert not found.exact and found.to_dict()["game"] == {}
