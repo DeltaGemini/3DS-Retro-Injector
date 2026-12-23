@@ -61,6 +61,41 @@
           <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
       </details>
       <details>
+        <summary>GBA screen and lid close</summary>
+        <p class="hint">For GBA games, and Game Boy games built with Goomba Color. "As built" leaves the
+          engine's own setting.</p>
+        <label>Colour
+          <select name="gba_colour">
+            <option value="keep">As built</option>
+            <option value="vivid">Vivid: the colours the game outputs</option>
+            <option value="sp">GBA SP screen: gamma corrected, like the brighter GBA SP</option>
+            <option value="original">Original Virtual Console: darker, like Nintendo's own</option>
+          </select>
+        </label>
+        <label>Brightness (percent, with a colour above)
+          <input type="number" name="gba_brightness" min="10" max="100" step="1" value="100"></label>
+        <label>Ghosting (blends flicker effects into see-through ones)
+          <select name="ghosting">
+            <option value="keep">As built</option>
+            <option value="off">Off</option>
+            <option value="light">Light</option>
+            <option value="nintendo">Nintendo's level</option>
+          </select>
+        </label>
+        <label>When the lid closes, press
+          <select name="lid">
+            <option value="keep">As built (nothing)</option>
+            <option value="L+R+Select">L+R+Select: the usual sleep combo</option>
+            <option value="custom">These buttons:</option>
+            <option value="none">Nothing</option>
+          </select>
+        </label>
+        <label>Buttons (for "These buttons")
+          <input type="text" name="lid_custom" maxlength="60" placeholder="L+R+Select"></label>
+        <p class="hint">The 3DS presses the buttons for the game when the lid closes. It only sleeps if the
+          game has a sleep function on that combination (some do; sleep patches add one).</p>
+      </details>
+      <details>
         <summary>Advanced</summary>
         <label>Mode (gba2cia)
           <select name="mode">

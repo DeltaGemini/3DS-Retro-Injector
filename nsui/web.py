@@ -125,6 +125,11 @@ async def build(
     cart_colour: str = Form(""),
     use_cart_colour: str = Form(""),
     sound_start: str = Form(""),
+    gba_colour: str = Form("keep"),
+    gba_brightness: str = Form("100"),
+    ghosting: str = Form("keep"),
+    lid: str = Form("keep"),
+    lid_custom: str = Form(""),
 ):
     from starlette.concurrency import run_in_threadpool
 
@@ -152,6 +157,11 @@ async def build(
                 frame_colour=frame_colour.strip() if use_frame_colour else "",
                 cart_colour=cart_colour.strip() if use_cart_colour else "",
                 sound_start=sound_start.strip(),
+                gba_colour=gba_colour,
+                gba_brightness=gba_brightness.strip(),
+                ghosting=ghosting,
+                lid=lid,
+                lid_custom=lid_custom.strip(),
             ),
             await _read(patch),
             await _read(icon),

@@ -375,3 +375,35 @@ def test_only_kept_builds_can_be_downloaded(client, kept, name):
 def test_scripts_still_get_the_file(client, fake_tool, kept):
     r = client.post("/build", files={"rom": ("g.gba", synthetic_rom(), "x")})
     assert r.headers["content-type"] == "application/octet-stream" and r.headers["x-saved-as"] == "g.cia"
+
+
+def test_gba_settings_reach_the_title(client, monkeypatch):
+    import cia_factory as f
+
+    from nsui import cia, gba_footer
+
+    title = f.cia([f.ncch(f.cbmd({}), code=f.gba_code())])
+    monkeypatch.setattr(runner, "_build_cia", lambda *a, **k: ("game", title, "built"))
+    data = {"gba_colour": "original", "ghosting": "light", "lid": "custom", "lid_custom": "Select+Start"}
+    r = client.post("/build", files={"rom": ("g.gba", synthetic_rom(), "x")}, data=data)
+    assert r.status_code == 200
+    got = gba_footer.read(cia.read_ncch_file(cia._main(cia._parse(r.content))[1], ".code"))
+    assert (
+        got["ghosting"] == 0xC0
+        and got["lid_buttons"] == 0x0C
+        and got["curve"] == gba_footer.curve("original")
+    )
+
+
+@pytest.mark.parametrize(
+    "data, message",
+    [
+        ({"gba_colour": "sepia"}, "Unknown colour"),
+        ({"gba_brightness": "5"}, "10 to 100"),
+        ({"lid": "custom"}, "Name the buttons"),
+        ({"lid": "custom", "lid_custom": "L+Z"}, "Unknown button"),
+    ],
+)
+def test_bad_gba_settings_are_refused(client, fake_tool, data, message):
+    r = client.post("/build", files={"rom": ("g.gba", synthetic_rom(), "x")}, data=data)
+    assert r.status_code == 400 and message in r.text
