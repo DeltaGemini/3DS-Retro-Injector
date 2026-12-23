@@ -46,6 +46,7 @@ Building gba2cia locally: cargo build --release -p gba2cia in a checkout of the 
 - Nobody here can test on a real 3DS. Say which results are unverified; the owner confirms installs and saves.
 - Sleep patch: unverified in mGBA and on a 3DS (only Unicorn with a modelled BIOS). Unknowns: whether AGB_FIRM holds or taps the lid buttons (the routine sleeps on the first IRQ that sees them, no debounce), and how many real games use the literal-pool install pattern.
 - GB/GBC goes through Goomba (forced SRAM 32 KB save, no RTC). Unverified on hardware: whether Goomba lists the game and keeps saves on the console. Prior art: petter1/vcinject (needs templates dumped from real games).
+- The image builds vcinject from the owner's fork DeltaGemini/vcinject (Dockerfile VCINJECT_REPO/REF), pinned by commit. The fork is petter1/vcinject plus a fix fetching libretro thumbnails from the libretro-thumbnails GitHub repos (thumbnails.libretro.com stopped serving them). Commit there with the noreply identity; move the pin when the fork changes.
 
 ## Workflow
 - Standing instruction from the owner: merge to main when the work is ready (CI green). main is protected by nothing but CI, so check it first.
