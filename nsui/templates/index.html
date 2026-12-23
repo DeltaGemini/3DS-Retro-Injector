@@ -31,6 +31,13 @@
           <option value="gba2cia">gba2cia: GBA, GB and GBC; patches</option>
         </select>
       </label>
+      <label>NES emulator
+        <select name="nes_emulator">
+          <option value="auto">Automatic: Nintendo's own when its template is installed</option>
+          <option value="nintendo">Nintendo's NES Virtual Console emulator (experimental)</option>
+          <option value="inject">The emulator inject on the Templates page</option>
+        </select>
+      </label>
       <label>Save type
         <select name="save">{% for s in saves %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
       </label>

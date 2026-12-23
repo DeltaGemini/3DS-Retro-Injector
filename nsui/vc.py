@@ -46,7 +46,8 @@ PLATE_LANGS = ("en", "fr", "de", "it", "es", "nl", "pt", "ru", "ja")
 SAVE_MAP = {"auto": "auto", "none": "none", "sram": "sram", "eeprom4k": "eeprom4k", "eeprom64k": "eeprom64k"}
 DONOR_KINDS = {
     "banner": "VC Console Look: the 3D banner of a Virtual Console title or inject you own",
-    "gbvc": "Nintendo's Game Boy / Color emulator, from an official GB or GBC Virtual Console title you own",
+    "gbvc": "Nintendo's own emulator, from an official Game Boy, Game Boy Color or NES Virtual Console title "
+    "you own",
     "forwarder": "An emulator inject (RetroArch, snes9x, VirtuaNES; New Super Ultimate Injector ones work). "
     "For Game Gear, PC Engine and the other RetroArch-only consoles, also choose the console",
 }
@@ -112,7 +113,7 @@ def readiness(rows: dict[str, str] | None = None) -> dict[str, dict[str, bool]]:
         "gba": {"base": True, "look": look, "emulator": True},
         "gb": {"base": True, "look": look, "emulator": _ok(rows.get("gb-vc")) or _ok(rows.get("gbc"))},
         "gbc": {"base": True, "look": look, "emulator": _ok(rows.get("gbc-vc")) or _ok(rows.get("gbc"))},
-        "nes": {"base": True, "look": look, "emulator": _ok(rows.get("nes"))},
+        "nes": {"base": True, "look": look, "emulator": _ok(rows.get("nes")) or nes_vc_ready()},
         "snes": {"base": True, "look": look, "emulator": _ok(rows.get("snes"))},
         "gen": {"base": True, "look": look, "emulator": _ok(rows.get("gen"))},
         **{
@@ -120,6 +121,11 @@ def readiness(rows: dict[str, str] | None = None) -> dict[str, dict[str, bool]]:
             for key, c in forwarders.CONSOLES.items()
         },
     }
+
+
+def nes_vc_ready() -> bool:
+    """Nintendo's NES emulator is set up (nsui.nesvc keeps it next to vcinject's templates)."""
+    return (Path(settings.vc_data_dir) / "templates" / "nesvc" / "meta.json").is_file()
 
 
 def has_look() -> bool:
@@ -161,6 +167,7 @@ class VcOptions:
     save: str = "auto"
     rtc: str = "auto"
     online: bool = False
+    nes_emulator: str = "auto"  # auto (Nintendo's when set up), nintendo, inject
 
 
 def _save_arg(save: str, rtc: str) -> str:
@@ -191,6 +198,8 @@ def build(system: str, rom_data: bytes, suffix: str, opts: VcOptions, icon, bann
         ]
         if not opts.online:
             cmd.append("--offline")
+        if system == "nes" and opts.nes_emulator != "auto":
+            cmd += ["--nes-emulator", opts.nes_emulator]
         for flag, value in (
             ("--long-title", opts.long_title),
             ("--publisher", opts.publisher),

@@ -33,6 +33,7 @@ class Options:
     rtc: str = "auto"
     # Only used by the vcinject engine:
     engine: str = "auto"
+    nes_emulator: str = "auto"  # auto, nintendo (Nintendo's NES VC emulator), inject
     long_title: str = ""
     released: str = ""
     plate_lang: str = "en"
@@ -60,6 +61,8 @@ class Options:
             raise BuildError("Unknown mode, save type or clock setting.")
         if self.engine not in ("auto", "gba2cia", "vcinject") or self.plate_lang not in vc.PLATE_LANGS:
             raise BuildError("Unknown engine or plate language.")
+        if self.nes_emulator not in ("auto", "nintendo", "inject"):
+            raise BuildError("Unknown NES emulator.")
         if self.released and not re.fullmatch(r"\d{4}", self.released):
             raise BuildError("The release year must be four digits.")
         if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
@@ -151,6 +154,7 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
         save=opts.save,
         rtc=opts.rtc,
         online=opts.online,
+        nes_emulator=opts.nes_emulator,
     )
     try:
         cia, log = vc.build(system, rom.data, suffix, vc_opts, icon, banner)

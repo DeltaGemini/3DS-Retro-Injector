@@ -8,6 +8,10 @@ pinned version installed in the image; this only uses its tables and its forward
 One addition: ``setup --forwarder-donor FILE... --forwarder-kind KIND`` installs the files as the
 template for that console, instead of guessing the console from the inject. That is how the Templates
 page adds a Game Gear template, or the same Genesis Plus GX inject for several Sega consoles.
+
+And NES on Nintendo's own emulator (nsui/nesvc.py): ``setup --gbvc-donor`` installs an official NES VC
+title as the NES VC template (Game Boy ones still go to vcinject), and ``build`` runs .nes games on it
+when it is set up. ``--nes-emulator nintendo|inject|auto`` chooses; auto uses Nintendo's when installed.
 """
 
 from __future__ import annotations
@@ -107,6 +111,84 @@ def system_directory(files: dict[str, bytes]) -> str:
     return ""
 
 
+def _title_files(path: Path) -> dict[str, bytes]:
+    from vcinject import ncch, romfs
+
+    data = path.read_bytes()
+    cxi = ncch.first_cia_content(data) if data[0x100:0x104] != b"NCCH" else data
+    parts = ncch.parse_ncch(cxi)
+    return romfs.read(parts.romfs) if parts.romfs else {}
+
+
+def _setup_nintendo(argv: list[str]) -> int:
+    """setup --gbvc-donor FILE...: NES VC titles go to nesvc, the rest to vcinject."""
+    from vcinject import cli
+
+    from nsui import nesvc
+
+    rest = []
+    for arg in argv[2:]:
+        path = Path(arg)
+        if not arg.startswith("--") and path.is_file() and nesvc.is_nes_vc_title(_title_files(path)):
+            nesvc.install_from(path)
+            print(f"Nintendo's NES emulator installed from {path.name}")
+        else:
+            rest.append(arg)
+    if not rest:
+        return 0
+    return cli.main(["setup", "--gbvc-donor", *rest])
+
+
+NES_EMULATOR = "auto"
+
+
+def build_nes_vc(options, log=print):
+    """A .nes game on Nintendo's NES Virtual Console emulator (like vcinject's build_gb_vc)."""
+    from vcinject import builder
+
+    from nsui import nesvc
+
+    c = builder._prepare(options, log)
+    template = nesvc.NesVcTemplate.load()
+    try:
+        exheader, romfs_image = template.build(c.rom.data, c.title_id, c.product_code.rsplit("-", 1)[-1])
+    except nesvc.NesVcError as exc:
+        from vcinject.errors import InjectError
+
+        raise InjectError(str(exc)) from exc
+    log(f"Emulator:     Nintendo Virtual Console ({nesvc.LABEL}) - experimental")
+    log(f"Save data:    {nesvc.save_data_kib(exheader)} KiB")
+    builder._finish(
+        options,
+        c,
+        code=template.code,
+        exheader=exheader,
+        romfs=romfs_image,
+        logo=template.logo,
+        save_type_name="",
+        log=log,
+    )
+    return builder.BuildResult(c.output, c.title_id, c.product_code, None, c.warnings)
+
+
+def _wrap_build() -> None:
+    """Send .nes builds to Nintendo's emulator when it is set up and wanted."""
+    from vcinject import builder, cli
+
+    from nsui import nesvc
+
+    original = builder.build
+
+    def build(options, log=print):
+        wanted = NES_EMULATOR == "nintendo" or (NES_EMULATOR == "auto" and nesvc.is_installed())
+        if Path(options.rom_path).suffix.lower() == ".nes" and wanted:
+            return build_nes_vc(options, log=log)
+        return original(options, log=log)
+
+    builder.build = build
+    cli.build = build
+
+
 def _setup_with_kind(argv: list[str]) -> int:
     i = argv.index("--forwarder-kind")
     kind = argv[i + 1] if i + 1 < len(argv) else ""
@@ -129,6 +211,21 @@ def main(argv: list[str] | None = None) -> int:
         print("error: vcinject is not installed in this container.", file=sys.stderr)
         return 1
     register()
+    global NES_EMULATOR
+    if "--nes-emulator" in argv:
+        i = argv.index("--nes-emulator")
+        NES_EMULATOR = argv[i + 1] if i + 1 < len(argv) else ""
+        del argv[i : i + 2]
+        if NES_EMULATOR not in ("auto", "nintendo", "inject"):
+            print("error: --nes-emulator must be auto, nintendo or inject", file=sys.stderr)
+            return 2
+    _wrap_build()
+    if argv[:2] == ["setup", "--gbvc-donor"]:
+        try:
+            return _setup_nintendo(argv)
+        except (InjectError, OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
     if argv[:1] == ["setup"] and "--forwarder-kind" in argv:
         try:
             return _setup_with_kind(argv)
