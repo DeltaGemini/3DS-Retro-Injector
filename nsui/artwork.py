@@ -1,0 +1,441 @@
+"""Pictures for the banner screen and the icon: from RetroManager first, then by the ROM's checksum.
+
+1. RetroManager (the owner's own library manager, same network): its API lists each system's games
+   with the pictures it has already found and checked (``GET /api/systems``,
+   ``GET /api/systems/<system>/games``, ``GET /api/media/<path>``). A game is matched by its ROM file
+   name, then by its title. With RetroManager's login on, this server signs in as a profile
+   (``POST /api/accounts/login``) and keeps the cookie.
+2. The checksum fallback: the ROM's CRC32 (worked out in the browser, so the ROM isn't uploaded for
+   this) is looked up in libretro's No-Intro list for the console, which gives the release name;
+   libretro thumbnails (thumbnails.libretro.com) files its title screens, box art, screenshots and
+   logos by that name. Only the name is sent anywhere, never the checksum or the file.
+
+Every picture is fetched by this server and handed to the browser from here, so RetroManager's
+address and sign-in stay on the server. A picture is named by a ref the form sends back:
+``rm:<RetroManager media path>`` or ``lr:<thumbnail kind>:<console list>:<release name>``.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import OrderedDict
+from dataclasses import dataclass
+from pathlib import Path
+
+from nsui import forwarders
+from nsui.config import settings
+
+TIMEOUT = 15
+MAX_IMAGE = 8 * 1024 * 1024
+USER_AGENT = "3DS-Retro-Injector"
+# libretro's thumbnails, tried in order: the GitHub repositories they are kept in (one per console,
+# spaces written as "_"), then the thumbnail server (which stopped listing them in late 2026).
+THUMB_SOURCES = (
+    "https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/{kind}/{name}.png",
+    "https://thumbnails.libretro.com/{database}/{kind}/{name}.png",
+)
+
+# libretro's list (and thumbnail folder) per console
+DATABASES = {
+    "gba": "Nintendo - Game Boy Advance",
+    "gb": "Nintendo - Game Boy",
+    "gbc": "Nintendo - Game Boy Color",
+    "nes": "Nintendo - Nintendo Entertainment System",
+    "snes": "Nintendo - Super Nintendo Entertainment System",
+    "gen": "Sega - Mega Drive - Genesis",
+    **{key: c.database for key, c in forwarders.CONSOLES.items()},
+}
+# RetroManager (EmulationStation) folder names per console, compared without case or punctuation
+FOLDERS = {
+    "gba": ("gba", "gameboyadvance"),
+    "gb": ("gb", "gameboy"),
+    "gbc": ("gbc", "gameboycolor"),
+    "nes": ("nes", "famicom", "nintendoentertainmentsystem"),
+    "snes": ("snes", "sfc", "superfamicom", "supernintendo", "snesna"),
+    "gen": ("megadrive", "genesis", "md", "segamegadrive", "segagenesis"),
+    "gg": ("gamegear", "gg"),
+    "sms": ("mastersystem", "sms", "markiii"),
+    "sg1000": ("sg1000", "sg"),
+    "s32x": ("sega32x", "32x"),
+    "pce": ("pcengine", "tg16", "turbografx16", "turbografx"),
+    "sgx": ("supergrafx", "sgx"),
+    "ngp": ("ngp", "neogeopocket"),
+    "ngpc": ("ngpc", "neogeopocketcolor"),
+    "ws": ("wonderswan", "ws"),
+    "wsc": ("wonderswancolor", "wsc"),
+    "lynx": ("atarilynx", "lynx"),
+    "a2600": ("atari2600", "a2600"),
+    "a5200": ("atari5200", "a5200"),
+    "a7800": ("atari7800", "a7800"),
+    "coleco": ("colecovision", "coleco"),
+}
+# RetroManager picture kinds, as offered: (field, label)
+RM_KINDS = (
+    ("screenshottitle", "Title screen"),
+    ("box2d", "Box art"),
+    ("screenshot", "Screenshot"),
+    ("support", "Cartridge"),
+    ("wheel", "Logo"),
+    ("fanart", "Fan art"),
+    ("marquee", "Marquee"),
+)
+LR_KINDS = (
+    ("Named_Titles", "Title screen"),
+    ("Named_Boxarts", "Box art"),
+    ("Named_Snaps", "Screenshot"),
+    ("Named_Logos", "Logo"),
+)
+# Suggested first, per slot: what a Virtual Console banner shows, and what reads at 48 x 48
+BANNER_ORDER = ("Title screen", "Screenshot", "Box art", "Fan art")
+ICON_ORDER = ("Box art", "Logo", "Title screen", "Cartridge")
+_UNSAFE = re.compile(r'[&*/:`<>?\\|"]')  # libretro writes these as "_" in thumbnail names
+
+
+class ArtError(Exception):
+    """Something to tell the owner; safe to show."""
+
+
+@dataclass
+class Picture:
+    ref: str
+    label: str
+    source: str  # "RetroManager" or "libretro"
+
+    def to_dict(self) -> dict:
+        return {"ref": self.ref, "label": self.label, "source": self.source}
+
+
+@dataclass
+class Found:
+    pictures: list[Picture]
+    matched: str = ""  # what was matched, for the page: "Metroid Fusion (USA), in RetroManager"
+    exact: bool = False  # matched by file name or checksum: safe to pick for the owner
+    notes: list[str] | None = None
+
+    def suggested(self, order: tuple[str, ...]) -> str:
+        for label in order:
+            for p in self.pictures:
+                if p.label == label:
+                    return p.ref
+        return ""
+
+    def to_dict(self) -> dict:
+        return {
+            "pictures": [p.to_dict() for p in self.pictures],
+            "matched": self.matched,
+            "exact": self.exact,
+            "banner": self.suggested(BANNER_ORDER) if self.exact else "",
+            "icon": self.suggested(ICON_ORDER) if self.exact else "",
+            "notes": self.notes or [],
+        }
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _title_key(name: str) -> str:
+    """A game's name without its (tags) and [flags], for comparing titles."""
+    name = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", Path(name).stem if "." in name[-5:] else name)
+    name = re.sub(r"^(.*), the$", r"the \1", name.strip(), flags=re.I)
+    return _norm(name)
+
+
+# --- RetroManager -----------------------------------------------------------------------------------
+
+
+class RetroManager:
+    def __init__(self, base: str, profile: str = "", pin: str = ""):
+        self.base = base.rstrip("/")
+        self.profile = profile
+        self.pin = pin
+        self._cookie = ""
+        self._lock = threading.Lock()
+
+    def _request(self, path: str, body: dict | None = None, retry: bool = True) -> tuple[bytes, str]:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, method="POST" if data else "GET")  # noqa: S310
+        req.add_header("User-Agent", USER_AGENT)
+        if data:
+            req.add_header("Content-Type", "application/json")
+        if self._cookie:
+            req.add_header("Cookie", self._cookie)
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 (the owner's URL)
+                cookie = resp.headers.get("Set-Cookie", "")
+                if cookie.startswith("rm_profile="):
+                    self._cookie = cookie.split(";", 1)[0]
+                return resp.read(MAX_IMAGE + 1), resp.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401 and retry and self.profile:
+                self._login()
+                return self._request(path, body, retry=False)
+            if exc.code == 401:
+                raise ArtError(
+                    "RetroManager's login is on: set RETRO_RETROMANAGER_PROFILE (and "
+                    "RETRO_RETROMANAGER_PIN for an admin profile)."
+                ) from exc
+            if exc.code == 404:
+                raise
+            raise ArtError(f"RetroManager answered HTTP {exc.code}.") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise ArtError(f"Couldn't reach RetroManager at {self.base} ({exc}).") from exc
+
+    def _login(self) -> None:
+        with self._lock:
+            self._cookie = ""
+            try:
+                self._request("/api/accounts/login", {"profile": self.profile, "pin": self.pin}, retry=False)
+            except urllib.error.HTTPError as exc:
+                raise ArtError("RetroManager didn't accept that profile.") from exc
+            except ArtError as exc:
+                raise ArtError(f"RetroManager sign-in failed: {exc}") from exc
+
+    def _json(self, path: str) -> dict:
+        try:
+            raw, _type = self._request(path)
+        except urllib.error.HTTPError as exc:
+            raise ArtError(f"RetroManager answered HTTP {exc.code}.") from exc
+        try:
+            data = json.loads(raw)
+        except ValueError as exc:
+            raise ArtError("RetroManager's answer wasn't JSON (is that its address?).") from exc
+        if not isinstance(data, dict) or data.get("success") is False:
+            raise ArtError(
+                f"RetroManager: {data.get('error', 'request failed') if isinstance(data, dict) else ''}"
+            )
+        return data
+
+    def systems(self) -> list[str]:
+        return [
+            str(s.get("name", "")) for s in self._json("/api/systems").get("systems", []) if s.get("name")
+        ]
+
+    def games(self, system: str) -> list[dict]:
+        return list(self._json(f"/api/systems/{urllib.parse.quote(system)}/games").get("games", []))
+
+    def media(self, path: str) -> bytes:
+        quoted = "/".join(urllib.parse.quote(part) for part in path.split("/"))
+        try:
+            raw, _type = self._request(f"/api/media/{quoted}")
+        except urllib.error.HTTPError as exc:
+            raise ArtError("RetroManager no longer has that picture.") from exc
+        return raw
+
+
+_RM: RetroManager | None = None
+
+
+def retromanager() -> RetroManager | None:
+    global _RM
+    if not settings.retromanager_url:
+        return None
+    if _RM is None or _RM.base != settings.retromanager_url.rstrip("/"):
+        _RM = RetroManager(
+            settings.retromanager_url, settings.retromanager_profile, settings.retromanager_pin
+        )
+    return _RM
+
+
+def _rm_folders(rm: RetroManager, system: str) -> list[str]:
+    wanted = {_norm(a) for a in FOLDERS.get(system, (system,))}
+    return [name for name in rm.systems() if _norm(name) in wanted]
+
+
+def find_in_retromanager(system: str, rom_name: str, title: str) -> Found | None:
+    rm = retromanager()
+    if rm is None:
+        return None
+    stem = Path(rom_name).stem.lower() if rom_name else ""
+    keys = {k for k in (_title_key(title), _title_key(rom_name)) if k}
+    for folder in _rm_folders(rm, system):
+        games = rm.games(folder)
+        exact = [g for g in games if stem and Path(str(g.get("path", ""))).stem.lower() == stem]
+        close = [
+            g
+            for g in games
+            if keys & {_title_key(str(g.get("name", ""))), _title_key(str(g.get("path", "")))}
+        ]
+        for game, is_exact in [(g, True) for g in exact] + [(g, False) for g in close]:
+            pictures = [
+                Picture("rm:" + str(game[field]), label, "RetroManager")
+                for field, label in RM_KINDS
+                if isinstance(game.get(field), str) and game[field] and _safe_rm_path(game[field])
+            ]
+            if pictures:
+                return Found(pictures, f"{game.get('name') or game.get('path')}, in RetroManager", is_exact)
+    return None
+
+
+def _safe_rm_path(path: str) -> bool:
+    return (
+        0 < len(path) <= 400
+        and ".." not in path
+        and not path.startswith(("/", "\\"))
+        and path.count("/") >= 2
+    )
+
+
+# --- libretro, by checksum ---------------------------------------------------------------------------
+
+
+def _release_database(database: str):
+    """vcinject's No-Intro list for the console (downloaded once a month, then kept)."""
+    from vcinject.artwork import ReleaseDatabase
+
+    return ReleaseDatabase.load(system=database)
+
+
+def crc_of(system: str, rom: bytes) -> str:
+    """The CRC32 No-Intro lists for a ROM: without an iNES header (NES) or a copier header (SNES)."""
+    import zlib
+
+    if system == "nes" and rom[:4] == b"NES\x1a":
+        rom = rom[16:]
+    elif system == "snes" and len(rom) % 1024 == 512:
+        rom = rom[512:]
+    return f"{zlib.crc32(rom) & 0xFFFFFFFF:08X}"
+
+
+def find_by_checksum(system: str, crc: str, rom_name: str) -> Found | None:
+    database = DATABASES.get(system)
+    if not database or not settings.online_art:
+        return None
+    crc = crc.strip().upper()
+    if crc and not re.fullmatch(r"[0-9A-F]{8}", crc):
+        raise ArtError("That isn't a CRC32.")
+    try:
+        db = _release_database(database)
+    except Exception as exc:  # noqa: BLE001 - offline, or vcinject missing: say so, don't fail
+        raise ArtError(f"Couldn't load libretro's {database} list ({exc}).") from exc
+    match = db.identify_crc(crc, "", rom_name) if crc else db.identify_crc("", "", rom_name)
+    if match is None:
+        return None
+    pictures = [Picture(f"lr:{kind}:{database}:{match.name}", label, "libretro") for kind, label in LR_KINDS]
+    how = "checksum" if match.method == "crc" else "file name"
+    return Found(pictures, f"{match.name}, by its {how} (libretro)", match.method in ("crc", "filename"))
+
+
+# --- finding and fetching ----------------------------------------------------------------------------
+
+
+def find(system: str, rom_name: str, title: str, crc: str) -> Found:
+    """Pictures for a game: RetroManager's when it has the game, else libretro's by checksum."""
+    notes = []
+    for how in (
+        lambda: find_in_retromanager(system, rom_name, title),
+        lambda: find_by_checksum(system, crc, rom_name),
+    ):
+        try:
+            found = how()
+        except ArtError as exc:
+            notes.append(str(exc))
+            continue
+        if found:
+            found.notes = notes
+            return found
+    if not settings.retromanager_url:
+        notes.append("RetroManager isn't set up (RETRO_RETROMANAGER_URL).")
+    return Found([], "", False, notes)
+
+
+_CACHE: OrderedDict[str, bytes] = OrderedDict()
+_CACHE_SIZE = 48
+_CACHE_LOCK = threading.Lock()
+
+
+def check_ref(ref: str) -> None:
+    if ref.startswith("rm:"):
+        if not _safe_rm_path(ref[3:]):
+            raise ArtError("Unknown picture.")
+        return
+    if ref.startswith("lr:"):
+        parts = ref.split(":", 3)
+        if (
+            len(parts) == 4
+            and parts[1] in dict(LR_KINDS)
+            and parts[2] in DATABASES.values()
+            and 0 < len(parts[3]) <= 200
+        ):
+            return
+    raise ArtError("Unknown picture.")
+
+
+def fetch(ref: str) -> bytes:
+    """The picture a ref names, checked to be an image. Kept for a while, so choosing is quick."""
+    check_ref(ref)
+    with _CACHE_LOCK:
+        if ref in _CACHE:
+            _CACHE.move_to_end(ref)
+            return _CACHE[ref]
+    if ref.startswith("rm:"):
+        rm = retromanager()
+        if rm is None:
+            raise ArtError("RetroManager isn't set up any more.")
+        data = rm.media(ref[3:])
+    else:
+        _lr, kind, database, name = ref.split(":", 3)
+        data = _libretro(kind, database, name)
+    if len(data) > MAX_IMAGE:
+        raise ArtError("That picture is too big.")
+    _check_image(data)
+    with _CACHE_LOCK:
+        _CACHE[ref] = data
+        while len(_CACHE) > _CACHE_SIZE:
+            _CACHE.popitem(last=False)
+    return data
+
+
+def _libretro(kind: str, database: str, name: str, depth: int = 0) -> bytes:
+    fields = {
+        "repo": urllib.parse.quote(database.replace(" ", "_")),
+        "database": urllib.parse.quote(database),
+        "kind": kind,
+        "name": urllib.parse.quote(_UNSAFE.sub("_", name)),
+    }
+    problem = "libretro has no such picture for this game."
+    for template in THUMB_SOURCES:
+        req = urllib.request.Request(template.format(**fields), headers={"User-Agent": USER_AGENT})  # noqa: S310
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 (fixed hosts)
+                data = resp.read(MAX_IMAGE + 1)
+        except urllib.error.HTTPError:
+            continue
+        except (urllib.error.URLError, OSError) as exc:
+            problem = f"Couldn't reach libretro's thumbnails ({exc})."
+            continue
+        # The GitHub copies keep one region's picture as a link to another's: the file is then just
+        # the other's file name. Follow it once.
+        link = data.decode("utf-8", "replace").strip() if len(data) < 400 else ""
+        if link.endswith(".png") and "/" not in link and depth == 0:
+            return _libretro(kind, database, link[:-4], depth=1)
+        return data
+    raise ArtError(problem)
+
+
+def _check_image(data: bytes) -> None:
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img.verify()
+    except Exception as exc:  # noqa: BLE001
+        raise ArtError("That isn't a picture.") from exc
+
+
+def thumbnail(ref: str, size: int = 320) -> bytes:
+    """A small PNG of the picture, for the picker."""
+    from PIL import Image
+
+    with Image.open(io.BytesIO(fetch(ref))) as img:
+        img = img.convert("RGBA")
+        img.thumbnail((size, size))
+        out = io.BytesIO()
+        img.save(out, "PNG")
+    return out.getvalue()

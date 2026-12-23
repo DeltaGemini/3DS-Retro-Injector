@@ -28,6 +28,14 @@ class Settings:
     max_aux_bytes: int = 8 * 1024 * 1024  # patch, icon, banner
     max_cia_bytes: int = int(env("MAX_CIA_MB", "256")) * 1024 * 1024  # Fix page uploads
     build_timeout: int = int(env("BUILD_TIMEOUT", "120"))
+    # RetroManager (github.com/DeltaGemini/RetroManager): where the build page finds pictures first.
+    # Its address as this server reaches it, e.g. http://192.0.2.20:5000. Empty = not used. With its
+    # login on, a profile (a player needs no PIN; an admin does).
+    retromanager_url: str = env("RETROMANAGER_URL", "")
+    retromanager_profile: str = env("RETROMANAGER_PROFILE", "")
+    retromanager_pin: str = env("RETROMANAGER_PIN", "")
+    # The checksum fallback: libretro's game lists and thumbnails. "0" turns it off (no internet).
+    online_art: bool = env("ONLINE_ART", "1") != "0"
 
 
 settings = Settings()
