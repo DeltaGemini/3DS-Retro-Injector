@@ -18,6 +18,7 @@ from nsui import (
     banner_fix,
     banner_look,
     builds,
+    first_run,
     forwarder_options,
     forwarders,
     gba_sleep,
@@ -364,8 +365,20 @@ def _form_context(error: str | None = None, query=None) -> dict:
     }
 
 
+def _first_visit(request: Request) -> bool:
+    """A browser opening the Build page plainly, before setup was ever shown, finished or skipped."""
+    return (
+        not request.query_params
+        and "text/html" in request.headers.get("accept", "")
+        and not request.cookies.get(first_run.COOKIE)
+        and not first_run.finished()
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
+    if await run_in_threadpool(_first_visit, request):
+        return RedirectResponse("/setup", status_code=303)
     context = await run_in_threadpool(_form_context, None, request.query_params)
     pid = request.query_params.get("project", "")
     context["project"] = await run_in_threadpool(library.load, pid) if pid else None
@@ -464,6 +477,71 @@ async def models_change(
         return await _templates_response(request, message)
     except BuildError as exc:
         return await _templates_response(request, None, str(exc), 400)
+
+
+# --- first-time setup ----------------------------------------------------------------------------
+
+
+def _remember_seen(response: Response) -> Response:
+    response.set_cookie(first_run.COOKIE, "1", max_age=400 * 24 * 3600, samesite="lax", path="/")
+    return response
+
+
+async def _setup_response(request: Request, message=None, error=None, status_code=200):
+    steps = await run_in_threadpool(first_run.steps, str(request.base_url))
+    counts = {state: sum(1 for s in steps if s.state == state) for state in ("done", "needed", "optional")}
+    context = {
+        "steps": steps,
+        "counts": counts,
+        "finished": await run_in_threadpool(first_run.finished),
+        "message": message,
+        "error": error,
+    }
+    response = _page(request, "setup.html", context, status_code=status_code, active="setup")
+    return _remember_seen(response)
+
+
+@app.get("/setup", response_class=HTMLResponse)
+async def setup_page(request: Request):
+    """First-time setup: every piece checked live, each with what to do. Never needed for building."""
+    return await _setup_response(request)
+
+
+@app.post("/setup/done")
+def setup_done(action: str = Form("finish")):
+    """Finish or skip setup: the Build page stops sending this browser (and this server) here."""
+    first_run.mark_finished("skipped" if action == "skip" else "finished")
+    return _remember_seen(RedirectResponse("/", status_code=303))
+
+
+@app.post("/setup/gba-base", response_class=HTMLResponse)
+async def setup_gba_base(request: Request):
+    try:
+        await run_in_threadpool(vc.ensure_gba_template)
+    except BuildError as exc:
+        return await _setup_response(request, None, str(exc), 400)
+    return await _setup_response(request, "The GBA base template is ready.")
+
+
+@app.post("/setup/test-retromanager", response_class=HTMLResponse)
+async def setup_test_retromanager(request: Request):
+    ok, text = await run_in_threadpool(first_run.test_retromanager)
+    return await _setup_response(request, text if ok else None, None if ok else text)
+
+
+@app.get("/setup/qr.svg")
+def setup_qr(request: Request):
+    """A QR code for the 3DS Camera: it opens the test page, from the address FBI's QR codes use."""
+    svg = builds.qr_svg(first_run.install_url(str(request.base_url)) + first_run.REACH_PATH)
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/setup/reach", response_class=HTMLResponse)
+def setup_reach(request: Request):
+    """Opened from the 3DS (Camera -> QR code): proves the console reaches this server."""
+    from_3ds = "nintendo 3ds" in request.headers.get("user-agent", "").lower()
+    first_run.mark_reached(from_3ds)
+    return templates.TemplateResponse(request, "reach.html", {"from_3ds": from_3ds, "version": __version__})
 
 
 # --- previews ------------------------------------------------------------------------------------

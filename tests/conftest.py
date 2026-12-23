@@ -139,3 +139,14 @@ def real_vcinject(tmp_path, monkeypatch):
         if not (path and os.environ.get("VCINJECT_BIN_DIR")):
             pytest.skip("vcinject and its tools are not installed")
     monkeypatch.setattr(vc, "settings", dataclasses.replace(vc.settings, vcinject=path))
+
+
+@pytest.fixture(autouse=True)
+def setup_finished(tmp_path, monkeypatch):
+    """Setup counts as done, so the Build page sends no test to /setup (test_first_run undoes it)."""
+    from nsui import first_run
+
+    data = tmp_path / "setup-data"
+    monkeypatch.setattr(first_run, "settings", dataclasses.replace(first_run.settings, data_dir=str(data)))
+    first_run.mark_finished("finished")
+    return data

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}setup{% endblock %}
+{% block main %}
+{% set labels = {"done": "Done", "needed": "Needed", "optional": "Optional"} %}
+{% set tags = {"done": "tag-ok", "needed": "tag-warn", "optional": ""} %}
+<div class="result-head">
+  <div>
+    <h1>Set up 3DS Retro Injector</h1>
+    <p class="lede">Six quick checks, worked out each time this page opens. You can build GBA games right now;
+      the rest adds the Virtual Console look, more consoles, pictures and installing straight from the 3DS.</p>
+  </div>
+  {% if not finished %}
+  <form method="post" action="/setup/done"><input type="hidden" name="action" value="skip">
+    <button class="btn" type="submit">Skip for now</button></form>
+  {% endif %}
+</div>
+{% if message %}<p class="alert alert-ok" role="status">{{ message }}</p>{% endif %}
+{% if error %}<pre class="alert alert-error" role="alert">{{ error }}</pre>{% endif %}
+
+<div class="setup-progress" aria-hidden="true">
+  {% for s in steps %}<span class="bar bar-{{ s.state }}"></span>{% endfor %}
+</div>
+<p class="hint">{{ counts.done }} done · {{ counts.needed }} need you · {{ counts.optional }} optional</p>
+
+<ol class="setup-steps">
+{% for s in steps %}
+<li class="card setup-step" id="step-{{ s.key }}">
+  <div class="setup-head">
+    <span class="step-num step-{{ s.state }}" aria-hidden="true">{{ "✓" if s.state == "done" else loop.index }}</span>
+    <h2>{{ s.title }}</h2>
+    <span class="tag {{ tags[s.state] }} push">{{ labels[s.state] }}</span>
+  </div>
+  <div class="setup-body">
+    <ul class="facts">
+      {% for f in s.facts %}
+      <li><span class="dot {{ 'dot-ok' if f.ok == true else 'dot-warn' if f.ok == false else '' }}"></span>
+        <span>{{ f.text }}{% if f.code %} <code>{{ f.code }}</code>{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+
+    {% if s.key == "storage" and s.state == "needed" %}
+    <p><strong>Fix in OpenMediaVault:</strong> Services › Compose › Files, edit the retro-injector file:</p>
+    <ol class="steps">
+      <li>Create the folder on the NAS (for example <code>…/library/nsui</code>) and give it to the PUID:PGID user.</li>
+      <li>Check that the compose file has this line under <code>volumes:</code> (and, for the output folder, the
+        <code>/output</code> line), then Save and Up.</li>
+    </ol>
+    <pre class="code">{{ s.extra.omv_line }}</pre>
+    <p class="hint">Building still works meanwhile: without a writable folder the .cia goes straight to the browser.</p>
+    <div><a class="btn" href="/setup">Check again</a></div>
+
+    {% elif s.key == "gba" %}
+    <p>A one-time download, checksum-checked by vcinject, that GBA builds with the Virtual Console look start from.</p>
+    {% if s.state != "done" %}
+    <form class="row-wrap" method="post" action="/setup/gba-base">
+      <button class="btn-primary btn-auto" type="submit">Download it now</button>
+      <span class="hint">Needs the server to be online. It also downloads by itself on the first Virtual Console GBA build.</span>
+    </form>
+    {% endif %}
+
+    {% elif s.key == "templates" %}
+    <p>The 3D banners and the emulators for the other consoles come from files you already own: an inject you made
+      earlier, or an official Virtual Console title. Add them once on the Templates page; they stay in the data folder.</p>
+    <div><a class="btn" href="/templates">Open Templates</a></div>
+
+    {% elif s.key == "pictures" %}
+    <p>The Build page finds banner and icon pictures for each game: from RetroManager first, then by the ROM's
+      checksum from libretro. These are settings in the Environment box of OMV Services › Compose
+      (<code>RETRO_RETROMANAGER_URL</code>, <code>RETRO_RETROMANAGER_PROFILE</code>,
+      <code>RETRO_RETROMANAGER_PIN</code>, <code>RETRO_ONLINE_ART</code>); change them there and bring the
+      container up again.</p>
+    {% if s.extra.retromanager %}
+    <form method="post" action="/setup/test-retromanager"><button class="btn" type="submit">Test RetroManager</button></form>
+    {% endif %}
+
+    {% elif s.key == "fbi" %}
+    <div class="install-body">
+      <img class="qr" src="/setup/qr.svg" width="246" height="246" alt="QR code that opens the test page on the 3DS">
+      <div class="install-steps">
+        <p><strong>Test it:</strong> on the 3DS, open the Camera, tap the QR code button and scan this. If the
+          3DS browser opens a page saying it reached the injector, FBI's Remote Install will work too.
+          <a href="/setup">Check again</a> afterwards.</p>
+        <div class="url-row"><code class="url">{{ s.extra.test_url }}</code></div>
+        <p class="hint">If it fails, set the server's address as the 3DS reaches it in the Environment box of
+          OMV Services › Compose, then bring the container up again:</p>
+        <pre class="code">RETRO_PUBLIC_URL=http://192.0.2.20:8090</pre>
+      </div>
+    </div>
+
+    {% elif s.key == "build" %}
+    <p>Choose a ROM of a game you own on the Build page. The result page has the QR code for FBI.</p>
+    <form method="post" action="/setup/done"><input type="hidden" name="action" value="finish">
+      <button class="btn-primary btn-auto" type="submit">{{ "Go to Build" if finished else "Finish and go to Build" }}</button></form>
+    {% endif %}
+  </div>
+</li>
+{% endfor %}
+</ol>
+{% endblock %}
