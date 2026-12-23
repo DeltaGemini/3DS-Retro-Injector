@@ -11,6 +11,27 @@ input checks and a hardened container. See [NOTICE.md](NOTICE.md).
 **Status: early.** GBA, GB and GBC all build end to end in CI. None of it has been tried on a console yet,
 so treat installs and saves as unconfirmed until someone checks.
 
+## First-time setup
+
+The first time you open the Build page, it sends you once to **Setup** (`/setup`, also in the top bar), a
+checklist worked out live each time it opens, each step marked done, needed or optional:
+
+1. **Storage:** can the data folder (`/data`) and the output folder be written, and how many library projects
+   there are. If not, it shows the volume line the OMV compose file needs.
+2. **GBA base template:** a *Download it now* button for vcinject's one-time GBA base (otherwise it downloads
+   on the first Virtual Console GBA build).
+3. **Templates from your own dumps:** banner looks, Nintendo's own emulators, emulator injects and banner
+   models, with a link to the Templates page.
+4. **Picture lookup:** whether RetroManager and online art are set, with a *Test RetroManager* button.
+5. **Install from the 3DS (FBI):** the address FBI's QR codes hold (`RETRO_PUBLIC_URL`, else the browser's),
+   a warning for addresses a 3DS can't reach (`localhost`, `.local` names), and a test QR code: scan it with
+   the 3DS Camera and the 3DS browser opens a page here, which the checklist then shows as done.
+6. **Build your first title.**
+
+*Skip for now* or *Finish* is remembered in `/data/setup.json` (and a cookie, so a read-only data folder
+doesn't send you back every time). Setup never blocks building, and settings in the Environment box are still
+changed in OMV (Services › Compose) and need the container brought up again.
+
 ## Two engines
 
 - **gba2cia** builds GBA games, and Game Boy / Color games through Goomba Color. It needs nothing from you and

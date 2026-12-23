@@ -20,6 +20,7 @@
         <a href="/builds" {% if active == "builds" %}aria-current="page"{% endif %}>Builds</a>
         <a href="/templates" {% if active == "templates" %}aria-current="page"{% endif %}>Templates</a>
         <a href="/fix" {% if active == "fix" %}aria-current="page"{% endif %}>Fix a banner</a>
+        <a href="/setup" {% if active == "setup" %}aria-current="page"{% endif %}>Setup</a>
       </nav>
       {% block status %}{% endblock %}
       <form class="theme" method="post" action="/theme" data-theme-form>
