@@ -1,5 +1,5 @@
 # Stage 1: build the gba2cia command-line tool from a pinned upstream commit.
-FROM rust:1-bookworm AS tool
+FROM rust:1-trixie AS tool
 ARG GBA2CIA_REPO=https://github.com/lxwiq/gba-to-3ds-cia
 ARG GBA2CIA_REF=189f34752d83aaa386b621781d024e0e7b6df94d
 WORKDIR /src
@@ -9,7 +9,7 @@ RUN cargo build --release --locked -p gba2cia
 
 # Stage 2: the vcinject engine (Virtual Console banners and the other consoles) and the two 3DS
 # tools it drives (makerom and bannertool), built from the revisions vcinject pins.
-FROM python:3.13-slim-bookworm AS vc
+FROM python:3.13-slim-trixie AS vc
 ARG VCINJECT_REPO=https://github.com/petter1/vcinject
 ARG VCINJECT_REF=5a017432b21a09d66a27a110994ba3d11f7a3481
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential ca-certificates \
@@ -21,7 +21,7 @@ RUN VCINJECT_BIN_DIR=/out/bin bash scripts/build-tools.sh \
     && pip wheel --no-deps -w /out/wheels .
 
 # Stage 3: the web app.
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-trixie
 
 # Pick up Debian security fixes released after the base image was built.
 # fonts-dejavu-core: vcinject draws the Virtual Console plate text with it.
