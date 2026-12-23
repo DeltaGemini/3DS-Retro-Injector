@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Builds{% endblock %}
+{% block main %}
+<div class="result-head">
+  <div>
+    <h1>Builds</h1>
+    <p class="lede">{% if output_dir %}Every .cia in the output folder{% else %}The last {{ keep }} builds are kept here{% endif %}, newest first. Install one with FBI's Remote Install, or download it.</p>
+  </div>
+  <a class="btn" href="/">Build another</a>
+</div>
+{% if removed %}<p class="alert alert-ok" role="status">Deleted {{ removed }}.</p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">That build could not be deleted (is the folder read-only?).</p>{% endif %}
+
+{% if items %}
+<section class="card" aria-labelledby="builds-h">
+  <div class="card-head"><h2 id="builds-h">{{ items | length }} build{{ "" if items | length == 1 else "s" }}</h2>
+    <span class="hint push">{{ folder }}</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Title</th><th>Built</th><th>Size</th><th><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% for r in items %}
+      <tr>
+        <td>{{ r.name }}</td><td>{{ r.when }}</td><td>{{ r.size_mib }} MiB</td>
+        <td class="actions">
+          <a href="/builds/{{ r.name | urlencode }}" download>Download</a>
+          <details class="inline-qr">
+            <summary>FBI QR</summary>
+            <img class="qr" src="/qr/{{ r.name | urlencode }}" width="246" height="246" loading="lazy"
+              alt="QR code for FBI Remote Install of {{ r.name }}">
+          </details>
+          <details class="inline-qr">
+            <summary>Delete</summary>
+            <form method="post" action="/builds/{{ r.name | urlencode }}/delete">
+              <button class="btn btn-small" type="submit">Delete {{ r.name }} for good</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="card"><p>No builds yet. <a href="/">Build one</a> and it appears here.</p></section>
+{% endif %}
+{% endblock %}

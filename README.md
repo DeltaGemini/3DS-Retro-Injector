@@ -54,7 +54,13 @@ If you add several NES titles, the last one added is used.
   with "the SD card was removed" when installed with FBI, because it expects save data the eShop
   creates; the NES emulator is the same family and may do the same. If it does, use the emulator inject.
 
-### Emulator settings
+### Builds page
+
+**Builds** (top bar) lists every .cia the server keeps, newest first: the output folder when
+`RETRO_OUTPUT_DIR` is set, otherwise the last 10 builds. Each one has a Download link, an FBI QR code
+for Remote Install, and Delete.
+
+## Emulator settings
 
 Under *Nintendo's Game Boy and NES emulators* on the build form, for games built on Nintendo's own
 emulator (Game Boy, Game Boy Color or NES); each defaults to what the title came with:
