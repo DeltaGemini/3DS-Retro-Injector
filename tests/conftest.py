@@ -19,7 +19,7 @@ def client():
 @pytest.fixture
 def fake_tool(tmp_path, monkeypatch):
     """A stand-in for gba2cia that writes a small output file, or fails on request."""
-    script = tmp_path / "gba2cia"
+    script = tmp_path / "gba2cia.py"  # run with this Python (nsui.proc.command): works on Windows too
     script.write_text(
         f"#!{sys.executable}\n"
         "import sys\n"
@@ -120,7 +120,7 @@ elif cmd == "build":
 
 @pytest.fixture
 def fake_vcinject(tmp_path, monkeypatch):
-    script = tmp_path / "vcinject"
+    script = tmp_path / "vcinject.py"
     script.write_text(FAKE_VCINJECT.format(python=sys.executable))
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setattr(vc, "settings", dataclasses.replace(vc.settings, vcinject=str(script)))

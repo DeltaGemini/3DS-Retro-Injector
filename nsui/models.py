@@ -15,7 +15,6 @@ with a model by finding it where it looks for that console's look (see ``vc.buil
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
 import threading
@@ -23,8 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from nsui import cbmd as cbmd_format
-from nsui import cgfx, cia, lz11, vc
-from nsui.config import WRITABLE_HINT
+from nsui import cgfx, cia, lz11, proc, vc
+from nsui.config import writable_hint
 from nsui.runner_errors import BuildError
 
 MAX_NAME = 40
@@ -73,7 +72,7 @@ def _save_index(index: dict) -> None:
     folder().mkdir(parents=True, exist_ok=True)
     tmp = _index_path().with_suffix(".part")
     tmp.write_text(json.dumps(index, indent=1, sort_keys=True))
-    os.replace(tmp, _index_path())
+    proc.replace(tmp, _index_path())
 
 
 def _look_paths() -> dict[str, Path]:
@@ -179,13 +178,13 @@ def add(name: str, filename: str, data: bytes) -> Model:
             folder().mkdir(parents=True, exist_ok=True)
             tmp = folder() / f".{mid}.part"
             tmp.write_bytes(banner)
-            os.replace(tmp, folder() / f"{mid}.bin")
+            proc.replace(tmp, folder() / f"{mid}.bin")
             index = _load_index()
             index["names"][mid] = label
             _save_index(index)
         except OSError as exc:
             raise BuildError(
-                f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT
+                f"The templates folder is not writable ({exc.strerror}). " + writable_hint()
             ) from exc
     return Model(mid, label, folder() / f"{mid}.bin", "Added here", True)
 
@@ -232,4 +231,6 @@ def _write(index: dict) -> None:
     try:
         _save_index(index)
     except OSError as exc:
-        raise BuildError(f"The templates folder is not writable ({exc.strerror}). " + WRITABLE_HINT) from exc
+        raise BuildError(
+            f"The templates folder is not writable ({exc.strerror}). " + writable_hint()
+        ) from exc

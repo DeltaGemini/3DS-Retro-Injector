@@ -307,6 +307,12 @@ No ROMs are included. Use dumps of games you own. Not affiliated with Nintendo.
 `tests/test_gba_sleep_emu.py` runs the sleep routine on the Unicorn CPU emulator; it is skipped unless
 `pip install unicorn` has been run.
 
+Outside Docker, `python -m nsui` starts the app (gba2cia, vcinject and its tools must be installed, or
+named by `RETRO_GBA2CIA` / `RETRO_VCINJECT`). Its files go to `RETRO_DATA_DIR`, by default
+`~/.local/share/3ds-retro-injector` (`%LOCALAPPDATA%\3DS Retro Injector` on Windows); the image uses
+`/data`. Opened as `localhost`, the FBI install QR code uses this computer's network address, so the 3DS
+can reach it.
+
 ## Pull the prebuilt image
 
 GitHub builds the image (linux/amd64 and linux/arm64, so a Raspberry Pi 4 on a 64-bit OS works; 32-bit Pi OS does not) and publishes it to `ghcr.io/deltagemini/3ds-retro-injector` on every push to

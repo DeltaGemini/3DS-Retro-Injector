@@ -11,7 +11,6 @@ Everything stays on the server's own data folder: ROMs are never sent anywhere e
 from __future__ import annotations
 
 import json
-import os
 import re
 import secrets
 import shutil
@@ -20,7 +19,8 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nsui.config import WRITABLE_HINT, settings
+from nsui import proc
+from nsui.config import settings, writable_hint
 from nsui.runner import Upload
 
 SLOTS = ("rom", "patch", "icon", "banner", "sound", "fw_border", "fw_bottom", "gb_patch")
@@ -132,7 +132,7 @@ def save(
             if slot in SLOTS and up is not None and up.data:
                 tmp = where / f".{slot}.part"
                 tmp.write_bytes(up.data)
-                os.replace(tmp, where / slot)
+                proc.replace(tmp, where / slot)
                 names[slot] = _clean_name(up.name)
         record = {
             "title": title[:120],
@@ -146,11 +146,13 @@ def save(
         }
         tmp = where / ".project.json.part"
         tmp.write_text(json.dumps(record, indent=1), encoding="utf-8")
-        os.replace(tmp, where / "project.json")
+        proc.replace(tmp, where / "project.json")
     except OSError as exc:
         if old is None:
             shutil.rmtree(where, ignore_errors=True)
-        raise LibraryError(f"The library folder is not writable ({exc.strerror}). " + WRITABLE_HINT) from exc
+        raise LibraryError(
+            f"The library folder is not writable ({exc.strerror}). " + writable_hint()
+        ) from exc
     return pid
 
 

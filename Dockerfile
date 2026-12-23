@@ -31,7 +31,7 @@ RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-reco
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
-    VCINJECT_DATA_DIR=/data/vcinject RETRO_DATA_DIR=/data
+    VCINJECT_DATA_DIR=/data/vcinject RETRO_DATA_DIR=/data RETRO_INSTALL_KIND=docker
 
 WORKDIR /app
 COPY requirements.txt .
