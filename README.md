@@ -54,7 +54,14 @@ If you add several NES titles, the last one added is used.
   with "the SD card was removed" when installed with FBI, because it expects save data the eShop
   creates; the NES emulator is the same family and may do the same. If it does, use the emulator inject.
 
-### Builds page
+### Library
+
+Tick **Save in the library** (on by default) when you build, and the game is kept as a project in
+`<RETRO_DATA_DIR>/library`: its settings, the ROM and any files you chose. **Library** (top bar) lists
+them; **Open** fills the build form again so you can change something and rebuild without choosing the
+ROM again, and a new file replaces the stored one. Projects stay on the server's own data folder.
+
+## Builds page
 
 **Builds** (top bar) lists every .cia the server keeps, newest first: the output folder when
 `RETRO_OUTPUT_DIR` is set, otherwise the last 10 builds. Each one has a Download link, an FBI QR code

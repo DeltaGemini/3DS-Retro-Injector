@@ -19,6 +19,7 @@ from nsui import (
     forwarder_options,
     forwarders,
     gba_sleep,
+    library,
     models,
     preview,
     ui,
@@ -141,6 +142,15 @@ def _values(query) -> dict:
         if v[key] not in allowed:
             v[key] = FORM_DEFAULTS[key]
     return v
+
+
+def _form_query(values: dict, lid_buttons: list[str], flags: list[str], project: str = "") -> str:
+    """The build page's address query that fills the form with these values again."""
+    pairs = [(k, values[k]) for k in FORM_DEFAULTS if k in values and values[k] != FORM_DEFAULTS[k]]
+    pairs += [("lid_buttons", b) for b in lid_buttons] + [(f, "1") for f in flags]
+    if project:
+        pairs.append(("project", project))
+    return urlencode(pairs)
 
 
 def _is_hex(text: str) -> bool:
@@ -320,6 +330,8 @@ def _form_context(error: str | None = None, query=None) -> dict:
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     context = await run_in_threadpool(_form_context, None, request.query_params)
+    pid = request.query_params.get("project", "")
+    context["project"] = await run_in_threadpool(library.load, pid) if pid else None
     return _page(request, "index.html", context, active="build")
 
 
@@ -500,11 +512,10 @@ async def _read(up: UploadFile | None) -> Upload | None:
     return Upload(up.filename, await up.read())
 
 
-def _result_context(request: Request, name: str, saved: str | None, cia: bytes, log: str, form) -> dict:
+def _result_context(
+    request: Request, name: str, saved: str | None, cia: bytes, log: str, form, rom_name: str = ""
+) -> dict:
     v = _values(form)
-    system = vc.SYSTEM_BY_SUFFIX.get(Path(name).suffix.lower(), "")
-    rom = form.get("rom")
-    rom_name = getattr(rom, "filename", "") or ""
     system = vc.SYSTEM_BY_SUFFIX.get(Path(rom_name).suffix.lower(), "gba")
     frame = _colour(v["frame_pick"], v["frame_colour"], ui.FRAMES) if form.get("frame_pick") else ""
     cart = _colour(v["cart_pick"], v["cart_colour"], ui.CARTS) if form.get("cart_pick") else ""
@@ -537,10 +548,7 @@ def _result_context(request: Request, name: str, saved: str | None, cia: bytes, 
     fixed = next(
         (line for line in log.splitlines() if line.startswith(("Fixed the banner", "The banner's plate"))), ""
     )
-    rebuild = {k: v[k] for k in FORM_DEFAULTS if v[k] != FORM_DEFAULTS[k]}
-    rebuild_query = urlencode(rebuild) + "".join(f"&lid_buttons={quote(b)}" for b in v["lid_buttons"])
-    if v["sleep_patch"]:
-        rebuild_query += "&sleep_patch=1"
+    rebuild_query = _form_query(v, v["lid_buttons"], [f for f in ("sleep_patch", "online") if v[f]])
     return {
         "name": name,
         "saved": saved,
@@ -554,7 +562,7 @@ def _result_context(request: Request, name: str, saved: str | None, cia: bytes, 
         "still": still,
         "chips": chips,
         "fixed": fixed,
-        "rebuild": "/?" + rebuild_query.lstrip("&"),
+        "rebuild": "/?" + rebuild_query,
         "recent": builds.recent(),
     }
 
@@ -562,7 +570,7 @@ def _result_context(request: Request, name: str, saved: str | None, cia: bytes, 
 @app.post("/build")
 async def build(
     request: Request,
-    rom: UploadFile = File(...),
+    rom: UploadFile | None = File(None),
     patch: UploadFile | None = File(None),
     icon: UploadFile | None = File(None),
     banner: UploadFile | None = File(None),
@@ -609,6 +617,8 @@ async def build(
     sleep_combo: str = Form(gba_sleep.DEFAULT_SLEEP),
     wake_combo: str = Form(gba_sleep.DEFAULT_WAKE),
     reset_combo: str = Form(gba_sleep.DEFAULT_RESET),  # sent empty = no reset combo
+    project: str = Form(""),  # a library project: files not chosen afresh come from it
+    keep_project: str = Form(""),  # save (or update) the project in the library
 ):
     # Swatches when the page sent them; otherwise (scripts, older pages) a colour picker always
     # sends a colour and the tick box says whether to use it.
@@ -623,8 +633,19 @@ async def build(
     if lid == "custom" and not lid_custom.strip():
         lid_custom = "+".join(b for b in lid_buttons if b in ui.LID_BUTTONS)
     form = await request.form()
+    stored = await run_in_threadpool(library.files, project) if project else {}
+    ups = {
+        "rom": await _read(rom),
+        "patch": await _read(patch),
+        "icon": await _read(icon),
+        "banner": await _read(banner),
+        "sound": await _read(sound),
+        "fw_border": await _read(fw_border),
+        "fw_bottom": await _read(fw_bottom),
+    }
+    use = {slot: ups[slot] or stored.get(slot) for slot in ups}
     try:
-        rom_up = await _read(rom)
+        rom_up = use["rom"]
         if rom_up is None:
             raise BuildError("Choose a ROM.")
         stem, cia, log = await run_in_threadpool(
@@ -647,8 +668,8 @@ async def build(
                 fw_buttons_custom=fw_buttons_custom.strip(),
                 fw_settings=fw_settings,
                 fw_core=fw_core,
-                fw_border=(await _read(fw_border) or Upload("", b"")).data,
-                fw_bottom=(await _read(fw_bottom) or Upload("", b"")).data,
+                fw_border=(use["fw_border"] or Upload("", b"")).data,
+                fw_bottom=(use["fw_bottom"] or Upload("", b"")).data,
                 long_title=long_title.strip(),
                 released=released.strip(),
                 plate_lang=plate_lang,
@@ -669,15 +690,35 @@ async def build(
                 wake_combo=wake_combo.strip() or gba_sleep.DEFAULT_WAKE,
                 reset_combo=reset_combo.strip(),
             ),
-            await _read(patch),
-            await _read(icon),
-            await _read(banner),
-            await _read(sound),
+            use["patch"],
+            use["icon"],
+            use["banner"],
+            use["sound"],
         )
         saved = await run_in_threadpool(save_output, stem, cia)
     except BuildError as exc:
         context = await run_in_threadpool(_form_context, str(exc), form)
+        context["project"] = await run_in_threadpool(library.load, project) if project else None
         return _page(request, "index.html", context, status_code=400, active="build")
+    kept_as, library_note = project if library.PID.fullmatch(project) else "", ""
+    if keep_project:
+        v = _values(form)
+        system = vc.SYSTEM_BY_SUFFIX.get(Path(rom_up.name).suffix.lower(), "gba")
+        flags = [f for f in ("sleep_patch", "online") if v[f]]
+        try:
+            kept_as = await run_in_threadpool(
+                library.save,
+                project,
+                v["title"] or Path(rom_up.name).stem,
+                system,
+                {k: v[k] for k in FORM_DEFAULTS},
+                v["lid_buttons"],
+                flags,
+                ups,
+            )
+            library_note = "Saved in the library."
+        except library.LibraryError as exc:
+            library_note = str(exc)
     if "text/html" not in request.headers.get("accept", ""):  # scripts and curl get the file itself
         headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
         if saved:
@@ -688,8 +729,45 @@ async def build(
     if name is None:  # nowhere to keep it: hand the file over straight away
         headers = {"Content-Disposition": f'attachment; filename="{stem}.cia"'}
         return Response(cia, media_type="application/octet-stream", headers=headers)
-    context = await run_in_threadpool(_result_context, request, name, saved, cia, log, form)
+    context = await run_in_threadpool(_result_context, request, name, saved, cia, log, form, rom_up.name)
+    context["library_note"] = library_note
+    context["library_id"] = kept_as
     return _page(request, "result.html", context, active="build")
+
+
+@app.get("/library", response_class=HTMLResponse)
+def library_page(request: Request, removed: str = "", error: str = ""):
+    """Saved projects, newest first: open one to rebuild it, or delete it."""
+    rows = []
+    for p in library.all_projects():
+        rows.append(
+            {
+                "id": p.id,
+                "title": p.title,
+                "system": vc.SYSTEM_NAMES.get(p.system, p.system),
+                "rom": p.files.get("rom", ""),
+                "extras": [s.replace("fw_", "").replace("_", " ") for s in p.files if s != "rom"],
+                "when": p.when,
+                "open": "/?" + _form_query(p.values, p.lid_buttons, p.flags, p.id),
+            }
+        )
+    context = {
+        "items": rows,
+        "folder": str(library.folder()),
+        "removed": removed[:120] if removed else "",
+        "error": error == "1",
+    }
+    return _page(request, "library.html", context, active="library")
+
+
+@app.post("/library/{pid}/delete")
+def library_delete(pid: str):
+    project = library.load(pid)
+    if project is None:
+        raise HTTPException(404, "No such project.")
+    if not library.remove(pid):
+        return RedirectResponse("/library?error=1", status_code=303)
+    return RedirectResponse("/library?" + urlencode({"removed": project.title}), status_code=303)
 
 
 @app.get("/builds", response_class=HTMLResponse)

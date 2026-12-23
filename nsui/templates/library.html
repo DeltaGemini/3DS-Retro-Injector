@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Library{% endblock %}
+{% block main %}
+<div class="result-head">
+  <div>
+    <h1>Library</h1>
+    <p class="lede">Games you built with "Save in the library" ticked, newest first. Open one to change its settings
+      and build it again: the ROM and the files you chose are kept on this server.</p>
+  </div>
+  <a class="btn" href="/">New build</a>
+</div>
+{% if removed %}<p class="alert alert-ok" role="status">Deleted {{ removed }} from the library.</p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">That project could not be deleted (is the folder read-only?).</p>{% endif %}
+
+{% if items %}
+<section class="card" aria-labelledby="lib-h">
+  <div class="card-head"><h2 id="lib-h">{{ items | length }} project{{ "" if items | length == 1 else "s" }}</h2>
+    <span class="hint push">{{ folder }}</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Title</th><th>Console</th><th>ROM</th><th>Saved</th><th><span class="sr">Actions</span></th></tr></thead>
+      <tbody>
+      {% for r in items %}
+      <tr>
+        <td>{{ r.title }}{% if r.extras %}<div class="hint">With {{ r.extras | join(", ") }}</div>{% endif %}</td>
+        <td>{{ r.system }}</td><td>{{ r.rom }}</td><td>{{ r.when }}</td>
+        <td class="actions">
+          <a href="{{ r.open }}">Open</a>
+          <details class="inline-qr">
+            <summary>Delete</summary>
+            <form method="post" action="/library/{{ r.id }}/delete">
+              <button class="btn btn-small" type="submit">Delete {{ r.title }} and its ROM copy</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="card"><p>The library is empty. Build a game with "Save in the library" ticked and it appears here.</p></section>
+{% endif %}
+{% endblock %}

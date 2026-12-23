@@ -56,7 +56,9 @@
     {% if still %}<img class="still" src="{{ still }}" alt="The banner of this title" width="320" height="200">{% endif %}
     {% if chips %}<ul class="chips">{% for c in chips %}<li class="chip">{{ c }}</li>{% endfor %}</ul>
     {% else %}<p class="hint">Built with the engine's own settings.</p>{% endif %}
-    <p><a href="{{ rebuild }}">Change something and rebuild</a> <span class="hint">(keeps these settings; choose the ROM again)</span></p>
+    {% if library_id %}<p><a href="{{ rebuild }}&amp;project={{ library_id }}">Change something and rebuild</a> <span class="hint">(from the library: the ROM and files are kept)</span></p>
+    {% else %}    <p><a href="{{ rebuild }}">Change something and rebuild</a> <span class="hint">(keeps these settings; choose the ROM again)</span></p>{% endif %}
+    {% if library_note %}<p class="hint" role="status">{{ library_note }}</p>{% endif %}
   </section>
 </div>
 
