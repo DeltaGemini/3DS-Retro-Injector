@@ -140,6 +140,39 @@ def _setup_nintendo(argv: list[str]) -> int:
 
 
 NES_EMULATOR = "auto"
+VC_CONFIG: dict[tuple[str, str], str] = {}  # config.ini values for Nintendo's emulators (nsui.vc_config)
+
+
+def _with_config(template):
+    """The template with VC_CONFIG written into its config.ini (a copy; the stored one is untouched)."""
+    import dataclasses
+
+    from nsui import vc_config
+
+    if not VC_CONFIG or "/config.ini" not in template.files:
+        return template
+    files = dict(template.files)
+    files["/config.ini"] = vc_config.apply(files["/config.ini"], VC_CONFIG)
+    print(f"Emulator settings: {len(VC_CONFIG)} values set in config.ini")
+    return dataclasses.replace(template, files=files)
+
+
+def _wrap_templates() -> None:
+    """Nintendo's GB/GBC (vcinject) and NES (nsui.nesvc) templates build with VC_CONFIG applied."""
+    from vcinject import gbvc
+
+    from nsui import nesvc
+
+    for cls in (gbvc.GbVcTemplate, nesvc.NesVcTemplate):
+        if getattr(cls.build, "_nsui_config", False):
+            continue
+        original = cls.build
+
+        def build(self, *args, _original=original, **kwargs):
+            return _original(_with_config(self), *args, **kwargs)
+
+        build._nsui_config = True
+        cls.build = build
 
 
 def build_nes_vc(options, log=print):
@@ -219,7 +252,18 @@ def main(argv: list[str] | None = None) -> int:
         if NES_EMULATOR not in ("auto", "nintendo", "inject"):
             print("error: --nes-emulator must be auto, nintendo or inject", file=sys.stderr)
             return 2
+    if "--vc-config" in argv:
+        import json
+
+        i = argv.index("--vc-config")
+        try:
+            VC_CONFIG.update({tuple(k.split("/", 1)): str(v) for k, v in json.loads(argv[i + 1]).items()})
+        except (IndexError, ValueError, TypeError):
+            print('error: --vc-config takes JSON such as {"Mask/Dark0": "7"}', file=sys.stderr)
+            return 2
+        del argv[i : i + 2]
     _wrap_build()
+    _wrap_templates()
     if argv[:2] == ["setup", "--gbvc-donor"]:
         try:
             return _setup_nintendo(argv)

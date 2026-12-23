@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, gba_sleep, vc
+from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, gba_sleep, vc, vc_config
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -34,6 +34,12 @@ class Options:
     # Only used by the vcinject engine:
     engine: str = "auto"
     nes_emulator: str = "auto"  # auto, nintendo (Nintendo's NES VC emulator), inject
+    # Nintendo's GB/GBC/NES emulators (vc_config): Game Boy palette, ghosting, darkening, NES crop:
+    vc_palette: str = "keep"
+    vc_palette_custom: str = ""
+    vc_blur: str = "keep"
+    vc_dark: str = "keep"
+    nes_clip: str = ""
     long_title: str = ""
     released: str = ""
     plate_lang: str = "en"
@@ -63,6 +69,7 @@ class Options:
             raise BuildError("Unknown engine or plate language.")
         if self.nes_emulator not in ("auto", "nintendo", "inject"):
             raise BuildError("Unknown NES emulator.")
+        self.vc_settings()
         if self.released and not re.fullmatch(r"\d{4}", self.released):
             raise BuildError("The release year must be four digits.")
         if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
@@ -97,6 +104,19 @@ class Options:
         for name, text in (("Title", self.title), ("Publisher", self.publisher)):
             if len(text) > 40 or any(ord(c) < 32 for c in text):
                 raise BuildError(f"{name} must be 40 characters or fewer, on one line.")
+
+    def vc_settings(self) -> vc_config.Settings:
+        if self.vc_blur not in vc_config.BLUR or self.vc_dark not in vc_config.DARK:
+            raise BuildError("Unknown ghosting or darkening setting.")
+        try:
+            return vc_config.Settings(
+                vc_config.parse_palette(self.vc_palette, self.vc_palette_custom),
+                self.vc_blur,
+                self.vc_dark,
+                vc_config.parse_clip(self.nes_clip),
+            )
+        except vc_config.VcConfigError as exc:
+            raise BuildError(str(exc)) from exc
 
     def sleep_combos(self) -> gba_sleep.Combos:
         try:
@@ -155,6 +175,7 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
         rtc=opts.rtc,
         online=opts.online,
         nes_emulator=opts.nes_emulator,
+        vc_config={f"{sec}/{key}": v for (sec, key), v in opts.vc_settings().changes().items()},
     )
     try:
         cia, log = vc.build(system, rom.data, suffix, vc_opts, icon, banner)

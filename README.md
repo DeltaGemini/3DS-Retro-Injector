@@ -54,6 +54,20 @@ If you add several NES titles, the last one added is used.
   with "the SD card was removed" when installed with FBI, because it expects save data the eShop
   creates; the NES emulator is the same family and may do the same. If it does, use the emulator inject.
 
+### Emulator settings
+
+Under *Nintendo's Game Boy and NES emulators* on the build form, for games built on Nintendo's own
+emulator (Game Boy, Game Boy Color or NES); each defaults to what the title came with:
+
+- **Game Boy palette** for original Game Boy games: a few familiar looks, or four colours of your own,
+  lightest first. It is written to both of the emulator's Game Boy palettes (green and grey), so it shows
+  whichever it uses.
+- **Ghosting:** blend each frame with the last (light or strong), or off.
+- **Darkening:** off for full brightness, or Nintendo's level.
+- **NES edge crop:** pixels hidden at the top, bottom, left and right, to cover edge garbage some games show.
+
+These are values in the emulator's `config.ini` inside the title; only those lines change.
+
 Game Gear on 3DS Virtual Console uses a different emulator (by M2) with encrypted files; that one is not
 supported yet, so Game Gear builds use RetroArch.
 

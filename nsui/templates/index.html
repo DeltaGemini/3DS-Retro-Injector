@@ -68,6 +68,35 @@
           <input type="file" name="patch" accept=".ips,.ups,.bps"></label>
       </details>
       <details>
+        <summary>Nintendo's Game Boy and NES emulators</summary>
+        <p class="hint">Only for games built on Nintendo's own emulator (a GB, GBC or NES Virtual Console
+          title added on the Templates page). "As in the title" keeps what the emulator came with.</p>
+        <label>Game Boy palette (original Game Boy games)
+          <select name="vc_palette">
+            {% for key, name in palettes.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Custom palette: four colours, lightest first
+          <input name="vc_palette_custom" placeholder="#e0f8d0 #88c070 #346856 #081820" maxlength="80"></label>
+        <label>Ghosting (blend each frame with the last)
+          <select name="vc_blur">
+            <option value="keep">As in the title</option>
+            <option value="off">Off</option>
+            <option value="light">Light</option>
+            <option value="strong">Strong</option>
+          </select>
+        </label>
+        <label>Darkening
+          <select name="vc_dark">
+            <option value="keep">As in the title</option>
+            <option value="off">Off: full brightness</option>
+            <option value="nintendo">Nintendo's level</option>
+          </select>
+        </label>
+        <label>NES edge crop in pixels: one number, or top, bottom, left, right
+          <input name="nes_clip" placeholder="As in the title, such as 8 or 8,8,0,0" maxlength="20"></label>
+      </details>
+      <details>
         <summary>GBA screen and lid close</summary>
         <p class="hint">For GBA games, and Game Boy games built with Goomba Color. "As built" leaves the
           engine's own setting.</p>

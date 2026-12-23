@@ -7,12 +7,13 @@ VCINJECT_DATA_DIR, which the container keeps on the /data volume.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from nsui import forwarders
@@ -168,6 +169,7 @@ class VcOptions:
     rtc: str = "auto"
     online: bool = False
     nes_emulator: str = "auto"  # auto (Nintendo's when set up), nintendo, inject
+    vc_config: dict[str, str] = field(default_factory=dict)  # "Section/Key": value (nsui.vc_config)
 
 
 def _save_arg(save: str, rtc: str) -> str:
@@ -200,6 +202,8 @@ def build(system: str, rom_data: bytes, suffix: str, opts: VcOptions, icon, bann
             cmd.append("--offline")
         if system == "nes" and opts.nes_emulator != "auto":
             cmd += ["--nes-emulator", opts.nes_emulator]
+        if opts.vc_config and system in ("gb", "gbc", "nes"):
+            cmd += ["--vc-config", json.dumps(opts.vc_config)]
         for flag, value in (
             ("--long-title", opts.long_title),
             ("--publisher", opts.publisher),

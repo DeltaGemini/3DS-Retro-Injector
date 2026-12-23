@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from nsui import __version__, banner_fix, builds, forwarders, gba_sleep, vc
+from nsui import __version__, banner_fix, builds, forwarders, gba_sleep, vc, vc_config
 from nsui.cia import CiaError
 from nsui.config import settings
 from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_stem, save_output
@@ -45,6 +45,7 @@ def _form_context(error: str | None = None) -> dict:
         "langs": vc.PLATE_LANGS,
         "rom_exts": list(vc.SYSTEM_BY_SUFFIX),
         "sox": shutil.which("sox") is not None,
+        "palettes": vc_config.PALETTE_NAMES,
         "error": error,
     }
 
@@ -117,6 +118,11 @@ async def build(
     rtc: str = Form("auto"),
     engine: str = Form("auto"),
     nes_emulator: str = Form("auto"),
+    vc_palette: str = Form("keep"),
+    vc_palette_custom: str = Form(""),
+    vc_blur: str = Form("keep"),
+    vc_dark: str = Form("keep"),
+    nes_clip: str = Form(""),
     long_title: str = Form(""),
     released: str = Form(""),
     plate_lang: str = Form("en"),
@@ -155,6 +161,11 @@ async def build(
                 rtc,
                 engine=engine,
                 nes_emulator=nes_emulator,
+                vc_palette=vc_palette,
+                vc_palette_custom=vc_palette_custom,
+                vc_blur=vc_blur,
+                vc_dark=vc_dark,
+                nes_clip=nes_clip,
                 long_title=long_title.strip(),
                 released=released.strip(),
                 plate_lang=plate_lang,
