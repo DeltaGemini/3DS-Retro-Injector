@@ -129,12 +129,35 @@ def nsui_v28_banner() -> bytes:
     return cbmd({slot: plate_model("USA_EN") for slot in range(len(LOCALES))})
 
 
-def ncch(banner: bytes, *, encrypted: bool = False, romfs: bytes = b"IVFC" + bytes(0x2FFC)) -> bytes:
+def gba_code(
+    rom: bytes = b"\x2e\x00\x00\xea" + bytes(0x3FFC), *, ghosting: int = 0xFF, lid: int = 0
+) -> bytes:
+    """ExeFS .code of a GBA VC title: the ROM, the settings block, two descriptors and the .CAA tail."""
+    settings = bytearray(0x324)
+    struct.pack_into("<IIIHH", settings, 0, 0, len(rom), 0xF, 0xFFFF, lid)
+    struct.pack_into("<I", settings, 0x20, ghosting)
+    settings[0x24:0x324] = bytes(v for i in range(256) for v in (i, i, i))
+    tail = bytearray(0x3C)  # 0xC padding, 2 descriptors, .CAA
+    struct.pack_into("<4I", tail, 0x0C, 0, 0, len(rom), 0)
+    struct.pack_into("<4I", tail, 0x1C, 1, len(rom), 0x324, 0)
+    struct.pack_into("<4sIII", tail, 0x2C, b".CAA", 1, len(rom) + 0x330, 0x20)
+    return rom + bytes(settings) + bytes(tail)
+
+
+def ncch(
+    banner: bytes,
+    *,
+    encrypted: bool = False,
+    romfs: bytes = b"IVFC" + bytes(0x2FFC),
+    code: bytes = b"\x01" * 0x300,
+    compressed_code: bool = False,
+) -> bytes:
     header = bytearray(0x200)
     header[0x100:0x104] = b"NCCH"
     header[0x188 + 7] = 0 if encrypted else 0x04
-    exheader = bytes(0x800)
-    files = {".code": b"\x01" * 0x300, "banner": banner, "icon": b"SMDH" + bytes(0x36C0 - 4)}
+    exheader = bytearray(0x800)
+    exheader[0x0D] = 1 if compressed_code else 0
+    files = {".code": code, "banner": banner, "icon": b"SMDH" + bytes(0x36C0 - 4)}
     exefs_head = bytearray(MEDIA)
     body = bytearray()
     for i, (name, data) in enumerate(files.items()):
@@ -144,7 +167,7 @@ def ncch(banner: bytes, *, encrypted: bool = False, romfs: bytes = b"IVFC" + byt
     exefs = bytes(exefs_head + body)
     exefs_off = 0x200 + len(exheader)
     romfs_off = align(exefs_off + len(exefs), 0x1000)
-    out = bytearray(header) + exheader + exefs
+    out = bytearray(header) + bytes(exheader) + exefs
     out += bytes(romfs_off - len(out)) + romfs
     out += bytes(-len(out) % MEDIA)
     struct.pack_into("<I", out, 0x104, len(out) // MEDIA)

@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import banner_fix, banner_look, bcwav, vc
+from nsui import banner_fix, banner_look, bcwav, gba_footer, vc
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -43,6 +43,12 @@ class Options:
     frame_colour: str = ""
     cart_colour: str = ""
     sound_start: str = ""
+    # GBA Virtual Console settings, applied after either engine (gba_footer):
+    gba_colour: str = "keep"
+    gba_brightness: str = "100"
+    ghosting: str = "keep"
+    lid: str = "keep"  # keep, none, L+R+Select, custom
+    lid_custom: str = ""
 
     def validate(self) -> None:
         if self.mode not in MODES or self.save not in SAVES or self.rtc not in RTCS:
@@ -61,6 +67,20 @@ class Options:
             banner_look.parse_colour(self.frame_colour)
             banner_look.parse_colour(self.cart_colour)
         except banner_look.LookError as exc:
+            raise BuildError(str(exc)) from exc
+        if self.gba_colour not in gba_footer.COLOURS or self.ghosting not in gba_footer.GHOSTING:
+            raise BuildError("Unknown colour or ghosting setting.")
+        if (
+            not re.fullmatch(r"\d{1,3}", self.gba_brightness or "100")
+            or not 10 <= int(self.gba_brightness or 100) <= 100
+        ):
+            raise BuildError("Brightness must be a whole number from 10 to 100.")
+        if self.lid not in gba_footer.LID_PRESETS:
+            raise BuildError("Unknown lid-close setting.")
+        try:
+            if self.lid == "custom" and not gba_footer.parse_buttons(self.lid_custom):
+                raise BuildError("Name the buttons to press when the lid closes, such as L+R+Select.")
+        except gba_footer.FooterError as exc:
             raise BuildError(str(exc)) from exc
         if self.sound_start and not re.fullmatch(r"\d{1,4}(\.\d{1,3})?", self.sound_start):
             raise BuildError("The sound start time must be a number of seconds, such as 12 or 12.5.")
@@ -165,9 +185,25 @@ def build_cia(
     look = _look(opts, sound)
     system = vc.SYSTEM_BY_SUFFIX.get(Path(rom.name).suffix.lower(), "")
     stem, cia, log = _build_cia(rom, opts, patch, icon, banner)
+    gba_note = ""
+    if system in ("gba", "gb", "gbc"):  # GB/GBC built through Goomba are GBA titles too
+        cia, gba_note = gba_footer.apply_to_built_cia(cia, _gba_settings(opts))
+        if "not a GBA Virtual Console title" in gba_note and system != "gba":
+            gba_note = ""  # GB/GBC on the real Game Boy emulator: nothing to set, nothing to report
     cia, look_note = banner_look.apply_to_built_cia(cia, system, look)
     cia, note = banner_fix.fix_built_cia(cia)
-    return stem, cia, "\n".join(x for x in (log, look_note, note) if x)
+    return stem, cia, "\n".join(x for x in (log, gba_note, look_note, note) if x)
+
+
+def _gba_settings(opts: Options) -> gba_footer.Settings:
+    lid = None
+    if opts.lid == "none":
+        lid = 0
+    elif opts.lid == "L+R+Select":
+        lid = gba_footer.parse_buttons("L+R+Select")
+    elif opts.lid == "custom":
+        lid = gba_footer.parse_buttons(opts.lid_custom)
+    return gba_footer.Settings(opts.gba_colour, int(opts.gba_brightness or 100), opts.ghosting, lid)
 
 
 def _look(opts: Options, sound: Upload | None) -> banner_look.Look:

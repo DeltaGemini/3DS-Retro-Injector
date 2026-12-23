@@ -74,14 +74,28 @@ def _build_exefs(old: bytes, files: list[tuple[str, int, int]], contents: dict[s
     return bytes(header + body)
 
 
-def read_ncch_banner(ncch: bytes) -> bytes:
+def read_ncch_file(ncch: bytes, wanted: str) -> bytes:
+    """An ExeFS file of the NCCH ("banner", ".code", "icon" ...)."""
     _check_ncch(ncch)
     exefs_off, exefs_size = (v * MEDIA for v in struct.unpack_from("<II", ncch, 0x1A0))
     exefs = ncch[exefs_off : exefs_off + exefs_size]
     for name, offset, size in _exefs_files(exefs):
-        if name == "banner":
+        if name == wanted:
             return exefs[MEDIA + offset : MEDIA + offset + size]
-    raise CiaError("The title has no banner.")
+    raise CiaError(_missing(wanted))
+
+
+def _missing(name: str) -> str:
+    return "The title has no banner." if name == "banner" else f"The title has no {name} in its ExeFS."
+
+
+def read_ncch_banner(ncch: bytes) -> bytes:
+    return read_ncch_file(ncch, "banner")
+
+
+def code_is_compressed(ncch: bytes) -> bool:
+    """Whether ExeFS .code is compressed (exheader system control info flags, bit 0)."""
+    return bool(ncch[0x200 + 0x0D] & 1)
 
 
 def _check_ncch(ncch: bytes) -> None:
@@ -95,6 +109,11 @@ def _check_ncch(ncch: bytes) -> None:
 
 def replace_ncch_banner(ncch: bytes, banner: bytes) -> bytes:
     """Return the NCCH with its ExeFS banner replaced, hashes and offsets updated."""
+    return replace_ncch_file(ncch, "banner", banner)
+
+
+def replace_ncch_file(ncch: bytes, wanted: str, new: bytes) -> bytes:
+    """Return the NCCH with one ExeFS file replaced, hashes and offsets updated."""
     _check_ncch(ncch)
     header = bytearray(ncch[:0x200])
     exefs_off, exefs_size, exefs_hash_size = (v * MEDIA for v in struct.unpack_from("<III", header, 0x1A0))
@@ -102,9 +121,9 @@ def replace_ncch_banner(ncch: bytes, banner: bytes) -> bytes:
     old_exefs = ncch[exefs_off : exefs_off + exefs_size]
     files = _exefs_files(old_exefs)
     contents = {name: old_exefs[MEDIA + off : MEDIA + off + size] for name, off, size in files}
-    if "banner" not in contents:
-        raise CiaError("The title has no banner.")
-    contents["banner"] = banner
+    if wanted not in contents:
+        raise CiaError(_missing(wanted))
+    contents[wanted] = new
     exefs = _build_exefs(old_exefs, files, contents)
 
     for start, length in (struct.unpack_from("<II", header, at) for at in (0x190, 0x198)):
@@ -255,3 +274,15 @@ def replace_banner(data: bytes, transform: Callable[[bytes], bytes | None]) -> b
     if banner is None:
         return None
     return _build(cia, replace_ncch_banner(ncch, banner))
+
+
+def replace_exefs_file(data: bytes, name: str, transform: Callable[[bytes], bytes | None]) -> bytes | None:
+    """Run ``transform`` on one ExeFS file of the title. Returns the new .cia, or None if it returned None."""
+    cia = _parse(data)
+    _chunk, ncch = _main(cia)
+    if name == ".code" and code_is_compressed(ncch):
+        raise CiaError("The title's code is compressed; it can't be edited here.")
+    new = transform(read_ncch_file(ncch, name))
+    if new is None:
+        return None
+    return _build(cia, replace_ncch_file(ncch, name, new))

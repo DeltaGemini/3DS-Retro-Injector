@@ -66,6 +66,21 @@ Not yet checked on a console: look at the banner and listen to it on the HOME Me
 Then open `http://<server>:8080`. The first build compiles gba2cia (a few minutes). Nothing is stored:
 ROMs are handled in memory and a temporary folder.
 
+## GBA screen and lid close
+
+Under *GBA screen and lid close*, for GBA games (and Game Boy games built with Goomba Color), whichever
+engine built them. These are settings the 3DS's own GBA mode reads, written after the build:
+
+- **Colour:** vivid (what the game outputs), GBA SP screen (gamma corrected to look like the brighter GBA
+  SP), or original Virtual Console (darker, like Nintendo's titles), with a brightness percentage.
+- **Ghosting:** off, light or Nintendo's level. It blends flicker effects (many GBA games flicker sprites
+  to fake transparency) into see-through ones, at the cost of a slight blur on fast movement.
+- **When the lid closes, press:** the 3DS presses these buttons for the game when you close the lid.
+  With L+R+Select, games that sleep on that combination (some have it built in; sleep patches add it) go
+  to sleep with the lid. Games without a sleep function just see the buttons pressed briefly.
+
+Each option has "As built", which leaves the engine's own setting. Not yet checked on a console.
+
 ## After a build
 
 The browser shows a page with a **Download .cia** button and a QR code for FBI: on the 3DS, open FBI,
