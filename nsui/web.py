@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from nsui import __version__, banner_fix, builds, forwarders, vc
+from nsui import __version__, banner_fix, builds, forwarders, gba_sleep, vc
 from nsui.cia import CiaError
 from nsui.config import settings
 from nsui.runner import MODES, RTCS, SAVES, Options, Upload, build_cia, safe_stem, save_output
@@ -132,6 +132,10 @@ async def build(
     ghosting: str = Form("keep"),
     lid: str = Form("keep"),
     lid_custom: str = Form(""),
+    sleep_patch: str = Form(""),
+    sleep_combo: str = Form(gba_sleep.DEFAULT_SLEEP),
+    wake_combo: str = Form(gba_sleep.DEFAULT_WAKE),
+    reset_combo: str = Form(gba_sleep.DEFAULT_RESET),  # sent empty = no reset combo
 ):
     from starlette.concurrency import run_in_threadpool
 
@@ -164,6 +168,10 @@ async def build(
                 ghosting=ghosting,
                 lid=lid,
                 lid_custom=lid_custom.strip(),
+                sleep_patch=bool(sleep_patch),
+                sleep_combo=sleep_combo.strip() or gba_sleep.DEFAULT_SLEEP,
+                wake_combo=wake_combo.strip() or gba_sleep.DEFAULT_WAKE,
+                reset_combo=reset_combo.strip(),
             ),
             await _read(patch),
             await _read(icon),

@@ -130,6 +130,25 @@ engine built them. These are settings the 3DS's own GBA mode reads, written afte
 
 Each option has "As built", which leaves the engine's own setting. Not yet checked on a console.
 
+### Sleep and reset patch
+
+Off by default. When ticked, GBA ROMs get a small routine added before either engine builds them:
+
+- **Sleep** (default L+R+Select): the screen and sound go off and the game stops (the GBA's own
+  low-power Stop) until you hold the **wake** buttons (default Select+Start).
+- **Restart** (default L+R+Select+Start; leave it empty for none): the game restarts from the start, as
+  if switched on again. Saves are not touched.
+- With the lid option on "As built", closing the lid presses the sleep buttons, so the game sleeps when you
+  close the 3DS.
+
+The routine runs on every interrupt the game uses (a game that turns interrupts off entirely can't sleep).
+It goes in the free space at the end of the ROM and hooks in by moving where the game keeps its interrupt
+handler address; games where that can't be done safely are built unpatched and the build log says so.
+It can't be combined with a ROM-hack patch file yet (that patch would be applied after it). The code is this
+project's own, written from GBATEK: `asm/gba_sleep.s`, rebuilt into `nsui/gba_sleep_code.py` with
+`python scripts/build_gba_sleep.py` (needs `arm-none-eabi-as`). Not yet checked on a console or in a
+full emulator: the routine is tested on a CPU emulator with a stand-in BIOS, and on made-up ROMs.
+
 ## After a build
 
 The browser shows a page with a **Download .cia** button and a QR code for FBI: on the 3DS, open FBI,
@@ -159,6 +178,9 @@ No ROMs are included. Use dumps of games you own. Not affiliated with Nintendo.
 
     pip install -r requirements-dev.txt
     ruff check . && pytest -q
+
+`tests/test_gba_sleep_emu.py` runs the sleep routine on the Unicorn CPU emulator; it is skipped unless
+`pip install unicorn` has been run.
 
 ## Pull the prebuilt image
 
