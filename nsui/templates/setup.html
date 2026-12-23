@@ -38,7 +38,12 @@
       {% endfor %}
     </ul>
 
-    {% if s.key == "storage" and s.state == "needed" %}
+    {% if s.key == "storage" and s.state == "needed" and not docker %}
+    <p>{{ s.extra.hint }}</p>
+    <p class="hint">Building still works meanwhile: without a writable folder the .cia goes straight to the browser.</p>
+    <div><a class="btn" href="/setup">Check again</a></div>
+
+    {% elif s.key == "storage" and s.state == "needed" %}
     <p><strong>Fix in OpenMediaVault:</strong> Services › Compose › Files, edit the retro-injector file:</p>
     <ol class="steps">
       <li>Create the folder on the NAS (for example <code>…/library/nsui</code>) and give it to the PUID:PGID user.</li>
@@ -65,10 +70,10 @@
 
     {% elif s.key == "pictures" %}
     <p>The Build page finds banner and icon pictures for each game: from RetroManager first, then by the ROM's
-      checksum from libretro. These are settings in the Environment box of OMV Services › Compose
+      checksum from libretro. These are settings{% if docker %} in the Environment box of OMV Services › Compose{% endif %}
       (<code>RETRO_RETROMANAGER_URL</code>, <code>RETRO_RETROMANAGER_PROFILE</code>,
-      <code>RETRO_RETROMANAGER_PIN</code>, <code>RETRO_ONLINE_ART</code>); change them there and bring the
-      container up again.</p>
+      <code>RETRO_RETROMANAGER_PIN</code>, <code>RETRO_ONLINE_ART</code>); change them there and
+      {% if docker %}bring the container up again{% else %}restart the app{% endif %}.</p>
     {% if s.extra.retromanager %}
     <form method="post" action="/setup/test-retromanager"><button class="btn" type="submit">Test RetroManager</button></form>
     {% endif %}
@@ -81,8 +86,8 @@
           3DS browser opens a page saying it reached the injector, FBI's Remote Install will work too.
           <a href="/setup">Check again</a> afterwards.</p>
         <div class="url-row"><code class="url">{{ s.extra.test_url }}</code></div>
-        <p class="hint">If it fails, set the server's address as the 3DS reaches it in the Environment box of
-          OMV Services › Compose, then bring the container up again:</p>
+        <p class="hint">If it fails, set the server's address as the 3DS reaches it{% if docker %} in the Environment box of
+          OMV Services › Compose, then bring the container up again{% else %} in the app's settings, then restart it{% endif %}:</p>
         <pre class="code">RETRO_PUBLIC_URL=http://192.0.2.20:8090</pre>
       </div>
     </div>

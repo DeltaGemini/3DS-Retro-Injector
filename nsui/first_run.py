@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from nsui import builds, forwarders, library, models, vc
-from nsui.config import settings
+from nsui.config import settings, writable_hint
 
 STATE_FILE = "setup.json"
 COOKIE = "setup_seen"
@@ -170,7 +170,7 @@ def storage() -> Step:
         "Storage",
         DONE if ok else NEEDED,
         facts,
-        {"data_ok": not data_err, "omv_line": OMV_DATA_LINE},
+        {"data_ok": not data_err, "omv_line": OMV_DATA_LINE, "hint": writable_hint()},
     )
 
 
@@ -268,8 +268,9 @@ def _local_only(url: str) -> bool:
 
 
 def install_url(base_url: str) -> str:
-    """The address FBI's QR codes hold: RETRO_PUBLIC_URL, else the one the browser used."""
-    return (settings.public_url or base_url).rstrip("/")
+    """The address FBI's QR codes hold: RETRO_PUBLIC_URL, else the one the browser used (a localhost
+    one swapped for this machine's LAN address, as builds.url does)."""
+    return (settings.public_url or builds.reachable(base_url)).rstrip("/")
 
 
 def fbi(base_url: str) -> Step:

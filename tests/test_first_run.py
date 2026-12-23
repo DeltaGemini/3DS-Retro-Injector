@@ -45,7 +45,11 @@ def test_skip_and_finish_are_remembered_on_the_server(client, fresh):
 def test_unwritable_data_folder_still_lets_a_browser_past(client, fresh, tmp_path, monkeypatch):
     blocker = tmp_path / "file-not-folder"
     blocker.write_text("x")
-    monkeypatch.setattr(first_run, "settings", dataclasses.replace(first_run.settings, data_dir=str(blocker)))
+    monkeypatch.setattr(
+        first_run,
+        "settings",
+        dataclasses.replace(first_run.settings, data_dir=str(blocker), install_kind="docker"),
+    )
     assert first_run.mark_finished("skipped") is False
     page = client.get("/setup")
     assert "can&#39;t be written" in page.text and "Fix in OpenMediaVault" in page.text
@@ -132,6 +136,9 @@ def test_pictures_and_retromanager_test(client, monkeypatch):
 
 
 def test_fbi_local_address_is_needed_and_public_url_wins(monkeypatch):
+    from nsui import builds
+
+    monkeypatch.setattr(builds, "lan_address", lambda: "")  # no network: localhost stays as it is
     assert first_run.fbi("http://localhost:8080/").state == "needed"
     assert first_run.fbi("http://nas.local:8090/").state == "needed"
     assert first_run.fbi("http://192.0.2.20:8090/").state == "optional"
@@ -166,3 +173,29 @@ def test_setup_page_lists_every_step_and_nav_link(client):
     assert 'href="/setup" aria-current="page"' in page
     assert "Skip for now" not in page  # already finished in this fixture
     assert "Go to Build" in page
+
+
+def test_storage_advice_follows_the_install(client, tmp_path, monkeypatch):
+    import dataclasses
+
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    for kind, wanted, unwanted in (
+        ("docker", "OpenMediaVault", "RETRO_DATA_DIR to a folder"),
+        ("source", "RETRO_DATA_DIR to a folder", "OpenMediaVault"),
+    ):
+        monkeypatch.setattr(
+            first_run,
+            "settings",
+            dataclasses.replace(first_run.settings, data_dir=str(blocker), install_kind=kind),
+        )
+        monkeypatch.setattr("nsui.config.settings", first_run.settings)
+        page = client.get("/setup").text
+        assert wanted in page and unwanted not in page, kind
+
+
+def test_fbi_address_from_localhost_is_the_lan_one(monkeypatch):
+    from nsui import builds
+
+    monkeypatch.setattr(builds, "lan_address", lambda: "192.0.2.20")
+    assert first_run.install_url("http://localhost:8080/") == "http://192.0.2.20:8080"
