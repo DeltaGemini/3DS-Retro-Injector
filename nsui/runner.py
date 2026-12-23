@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, vc
+from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, gba_sleep, vc
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -49,6 +49,11 @@ class Options:
     ghosting: str = "keep"
     lid: str = "keep"  # keep, none, L+R+Select, custom
     lid_custom: str = ""
+    # GBA sleep and hard-reset patch, applied to .gba ROMs before either engine (gba_sleep):
+    sleep_patch: bool = False
+    sleep_combo: str = gba_sleep.DEFAULT_SLEEP
+    wake_combo: str = gba_sleep.DEFAULT_WAKE
+    reset_combo: str = gba_sleep.DEFAULT_RESET  # empty = no reset combo
 
     def validate(self) -> None:
         if self.mode not in MODES or self.save not in SAVES or self.rtc not in RTCS:
@@ -82,11 +87,19 @@ class Options:
                 raise BuildError("Name the buttons to press when the lid closes, such as L+R+Select.")
         except gba_footer.FooterError as exc:
             raise BuildError(str(exc)) from exc
+        if self.sleep_patch:
+            self.sleep_combos()
         if self.sound_start and not re.fullmatch(r"\d{1,4}(\.\d{1,3})?", self.sound_start):
             raise BuildError("The sound start time must be a number of seconds, such as 12 or 12.5.")
         for name, text in (("Title", self.title), ("Publisher", self.publisher)):
             if len(text) > 40 or any(ord(c) < 32 for c in text):
                 raise BuildError(f"{name} must be 40 characters or fewer, on one line.")
+
+    def sleep_combos(self) -> gba_sleep.Combos:
+        try:
+            return gba_sleep.parse_combos(self.sleep_combo, self.wake_combo, self.reset_combo)
+        except gba_sleep.SleepPatchError as exc:
+            raise BuildError(str(exc)) from exc
 
 
 @dataclass
@@ -184,6 +197,7 @@ def build_cia(
     opts.validate()
     look = _look(opts, sound)
     system = vc.SYSTEM_BY_SUFFIX.get(Path(rom.name).suffix.lower(), "")
+    rom, sleep_note = _sleep_patch(rom, system, opts, patch)
     stem, cia, log = _build_cia(rom, opts, patch, icon, banner)
     gba_note = ""
     if system in ("gba", "gb", "gbc"):  # GB/GBC built through Goomba are GBA titles too
@@ -192,12 +206,27 @@ def build_cia(
             gba_note = ""  # GB/GBC on the real Game Boy emulator: nothing to set, nothing to report
     cia, look_note = banner_look.apply_to_built_cia(cia, system, look)
     cia, note = banner_fix.fix_built_cia(cia)
-    return stem, cia, "\n".join(x for x in (log, gba_note, look_note, note) if x)
+    return stem, cia, "\n".join(x for x in (sleep_note, log, gba_note, look_note, note) if x)
+
+
+def _sleep_patch(rom: Upload, system: str, opts: Options, patch: Upload | None) -> tuple[Upload, str]:
+    """The sleep and reset patch, when asked for. Never fails the build: the log says what happened."""
+    if not opts.sleep_patch:
+        return rom, ""
+    if system != "gba":
+        return rom, "Sleep and reset patch skipped: it is for GBA games only."
+    if patch is not None:
+        # gba2cia applies the patch file after us, and it could overwrite what we changed.
+        return rom, "Sleep and reset patch skipped: it can't be combined with a ROM-hack patch file yet."
+    data, note = gba_sleep.apply_to_rom(rom.data, opts.sleep_combos())
+    return Upload(rom.name, data), note
 
 
 def _gba_settings(opts: Options) -> gba_footer.Settings:
     lid = None
-    if opts.lid == "none":
+    if opts.lid == "keep" and opts.sleep_patch:
+        lid = gba_footer.parse_buttons(opts.sleep_combo)  # closing the lid puts the game to sleep
+    elif opts.lid == "none":
         lid = 0
     elif opts.lid == "L+R+Select":
         lid = gba_footer.parse_buttons("L+R+Select")

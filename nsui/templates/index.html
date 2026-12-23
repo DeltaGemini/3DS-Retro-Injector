@@ -94,6 +94,16 @@
           <input type="text" name="lid_custom" maxlength="60" placeholder="L+R+Select"></label>
         <p class="hint">The 3DS presses the buttons for the game when the lid closes. It only sleeps if the
           game has a sleep function on that combination (some do; sleep patches add one).</p>
+        <label class="check"><input type="checkbox" name="sleep_patch" value="1"> Sleep and reset patch (GBA games)</label>
+        <label>Sleep: hold
+          <input type="text" name="sleep_combo" maxlength="60" value="L+R+Select"></label>
+        <label>Wake: hold
+          <input type="text" name="wake_combo" maxlength="60" value="Select+Start"></label>
+        <label>Restart the game: hold (empty: no reset combo)
+          <input type="text" name="reset_combo" maxlength="60" value="L+R+Select+Start"></label>
+        <p class="hint">Adds a small routine to the ROM that puts the game to sleep (screen and sound off) and
+          restarts it on these buttons. With "As built" above, closing the lid presses the sleep buttons.
+          Games that can't be patched safely are built without it; the build log says so.</p>
       </details>
       <details>
         <summary>Advanced</summary>
