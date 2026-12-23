@@ -48,6 +48,18 @@
           <input type="hidden" name="icon_art" value="{{ v.icon_art }}" data-art-icon>
           {% if v.banner_art or v.icon_art %}<p class="hint js-hide">Pictures chosen earlier are kept.</p>{% endif %}
         </div>
+        <div class="grid2">
+          <label class="lbl">Icon picture
+            <select class="in" name="icon_fit">
+              <option value="crop" {% if v.icon_fit == "crop" %}selected{% endif %}>Fill the square (crops the edges)</option>
+              <option value="whole" {% if v.icon_fit == "whole" %}selected{% endif %}>Whole picture (good for box art)</option>
+            </select></label>
+          <label class="lbl">Icon frame (vcinject)
+            <select class="in" name="icon_frame">
+              <option value="vc" {% if v.icon_frame == "vc" %}selected{% endif %}>Virtual Console frame</option>
+              <option value="none" {% if v.icon_frame == "none" %}selected{% endif %}>No frame</option>
+            </select></label>
+        </div>
         <details class="more">
           <summary>Long title, icon and banner pictures</summary>
           <div class="grid2">

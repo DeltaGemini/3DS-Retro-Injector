@@ -20,6 +20,7 @@ from nsui import (
     forwarder_options,
     forwarders,
     gba_sleep,
+    icon_fit,
     library,
     models,
     preview,
@@ -117,6 +118,8 @@ FORM_DEFAULTS = {
     "fw_settings": "",
     "fw_core": "",
     "version": "",
+    "icon_fit": "crop",
+    "icon_frame": "vc",
     "banner_art": "",  # a picture chosen in the picker (see nsui.artwork)
     "icon_art": "",
 }
@@ -150,6 +153,8 @@ def _values(query) -> dict:
         ("vc_dark", vc_config.DARK),
         ("nes_emulator", ("auto", "nintendo", "inject")),
         ("fw_buttons", forwarder_options.LAYOUTS),
+        ("icon_fit", icon_fit.FITS),
+        ("icon_frame", ("vc", "none")),
     ):
         if v[key] not in allowed:
             v[key] = FORM_DEFAULTS[key]
@@ -635,6 +640,8 @@ async def build(
     hide_activity: str = Form(""),
     banner_art: str = Form(""),
     icon_art: str = Form(""),
+    icon_fit_: str = Form("crop", alias="icon_fit"),
+    icon_frame: str = Form("vc"),
     project: str = Form(""),  # a library project: files not chosen afresh come from it
     keep_project: str = Form(""),  # save (or update) the project in the library
 ):
@@ -716,6 +723,8 @@ async def build(
                 reset_combo=reset_combo.strip(),
                 version=version.strip(),
                 hide_activity=bool(hide_activity),
+                icon_fit=icon_fit_,
+                icon_frame=icon_frame != "none",
             ),
             use["patch"],
             use["icon"],

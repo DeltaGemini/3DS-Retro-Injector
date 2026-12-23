@@ -69,6 +69,10 @@ still wins).
    thumbnails by that release name. Only the name leaves the server. `RETRO_ONLINE_ART=0` turns this
    off.
 
+Under the pictures, *Icon picture* chooses **Fill the square** (the picture is cropped to a square,
+as before) or **Whole picture** (all of it, over a blurred copy of itself: better for tall box art),
+and *Icon frame* turns vcinject's Virtual Console frame around the icon off.
+
 A match by file name or checksum picks the title screen for the banner and the box art for the icon
 for you; a match by title only offers them. Pictures pass through this server, so RetroManager's
 address and sign-in never reach the browser.
