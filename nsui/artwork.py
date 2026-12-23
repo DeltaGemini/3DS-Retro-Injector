@@ -343,10 +343,46 @@ def _safe_rm_path(path: str) -> bool:
 # --- libretro, by checksum ---------------------------------------------------------------------------
 
 
+_SPARE_CACHE: Path | None = None
+
+
+def _use_writable_cache() -> None:
+    """Point vcinject's picture-list cache at a temporary folder when its data folder can't be
+    written (nothing mounted at /data in Docker), so picture lookups still work. Storage itself is
+    reported on the Setup page; the lists are just downloaded again after a restart."""
+    global _SPARE_CACHE
+    import tempfile
+
+    from vcinject import artwork as vc_artwork
+
+    if getattr(vc_artwork._cache_dir, "_nsui", False):
+        return
+    original = vc_artwork._cache_dir
+
+    def cache_dir() -> Path:
+        global _SPARE_CACHE
+        folder = original()
+        if _SPARE_CACHE is None:
+            try:
+                folder.mkdir(parents=True, exist_ok=True)
+                probe = folder / ".write-test"
+                probe.write_bytes(b"")
+                probe.unlink()
+                return folder
+            except OSError:
+                _SPARE_CACHE = Path(tempfile.gettempdir()) / "retro-injector-art"
+        _SPARE_CACHE.mkdir(parents=True, exist_ok=True)
+        return _SPARE_CACHE
+
+    cache_dir._nsui = True  # type: ignore[attr-defined]
+    vc_artwork._cache_dir = cache_dir
+
+
 def _release_database(database: str):
     """vcinject's No-Intro list for the console (downloaded once a month, then kept)."""
     from vcinject.artwork import ReleaseDatabase
 
+    _use_writable_cache()
     return ReleaseDatabase.load(system=database)
 
 
@@ -371,7 +407,9 @@ def find_by_checksum(system: str, crc: str, rom_name: str) -> Found | None:
     try:
         db = _release_database(database)
     except Exception as exc:  # noqa: BLE001 - offline, or vcinject missing: say so, don't fail
-        raise ArtError(f"Couldn't load libretro's {database} list ({exc}).") from exc
+        raise ArtError(
+            "Couldn't reach libretro's picture list just now. Try again later, or upload your own pictures."
+        ) from exc
     match = db.identify_crc(crc, "", rom_name) if crc else db.identify_crc("", "", rom_name)
     if match is None:
         return None
@@ -390,6 +428,7 @@ def _year_and_publisher(database: str, crc: str) -> tuple[str, str]:
     try:
         from vcinject.artwork import _metadata
 
+        _use_writable_cache()
         return (
             _metadata("releaseyear", [crc], database) or "",
             _metadata("publisher", [crc], database) or "",
@@ -419,8 +458,6 @@ def find(system: str, rom_name: str, title: str, crc: str) -> Found:
             if found.exact and not found.year and crc and database and settings.online_art:
                 found.year, found.publisher = _year_and_publisher(database, crc.strip().upper())
             return found
-    if not settings.retromanager_url:
-        notes.append("RetroManager isn't set up (RETRO_RETROMANAGER_URL).")
     return Found([], "", False, notes)
 
 

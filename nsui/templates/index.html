@@ -12,6 +12,7 @@
   NES, SNES and Mega Drive, plus {{ retroarch_count }} more consoles through RetroArch. Install it with FBI on a console
   running Luma3DS.</p>
 {% if error %}<pre class="alert alert-error" role="alert">{{ error }}</pre>{% endif %}
+{% if not storage_ok %}<p class="alert alert-warn" role="status">The data folder can't be written, so templates, banner looks and saved projects can't be kept. <a href="/setup">Setup</a> shows how to fix it.</p>{% endif %}
 {% if project %}<p class="alert alert-ok" role="status">Opened <strong>{{ project.title }}</strong> from the
   <a href="/library">library</a>. It reuses {{ project.files.values() | list | join(", ") }}; choose a file only to replace one.</p>{% endif %}
 

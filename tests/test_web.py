@@ -483,3 +483,17 @@ def test_oversized_uploads_are_read_only_past_the_limit(client):
     big = b"\0" * (32 * 1024 * 1024 + 10)
     r = client.post("/build", files={"rom": ("g.gba", big, "x")})
     assert r.status_code == 400 and "32 MiB" in r.text
+
+
+def test_build_page_says_when_storage_is_missing(client, monkeypatch):
+    from nsui import first_run
+
+    monkeypatch.setattr(first_run, "writable", lambda folder: "Read-only file system")
+    page = client.get("/").text
+    assert "The data folder can't be written" in page and 'href="/setup"' in page
+    assert "Needs storage: see Setup" in page
+
+
+def test_build_page_is_quiet_when_storage_is_fine(client):
+    page = client.get("/").text
+    assert "The data folder can't be written" not in page

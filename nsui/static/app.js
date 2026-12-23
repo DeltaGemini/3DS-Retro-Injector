@@ -514,7 +514,7 @@ function setupArt(form, getSystem, onIcon) {
     const notes = (found.notes || []).join(" ");
     status.textContent = found.pictures.length
       ? `${found.matched}.${found.exact ? "" : " Not sure it's the same game: pick only if it is."} ${notes}`
-      : `No pictures found. ${notes}`;
+      : (notes || "No pictures found for this game. You can upload your own below.");
     again.hidden = false;
     mark();
   }
