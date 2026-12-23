@@ -157,6 +157,51 @@ def _with_config(template):
     return dataclasses.replace(template, files=files)
 
 
+FORWARDER_OPTIONS = None  # nsui.forwarder_options.Options for this build, from --forwarder-options
+
+
+def _wrap_forwarders() -> None:
+    """Forwarder templates build with FORWARDER_OPTIONS applied to a copy of their files."""
+    import dataclasses
+
+    from vcinject import forwarder
+
+    from nsui import forwarder_options
+
+    cls = forwarder.ForwarderTemplate
+    if getattr(cls.build, "_nsui_options", False):
+        return
+    original = cls.build
+
+    def build(self, *args, **kwargs):
+        if FORWARDER_OPTIONS is not None and not FORWARDER_OPTIONS.is_empty():
+            files, notes = forwarder_options.apply(self.files, FORWARDER_OPTIONS)
+            for note in notes:
+                print(note)
+            self = dataclasses.replace(self, files=files)
+        return original(self, *args, **kwargs)
+
+    build._nsui_options = True
+    cls.build = build
+
+
+def _forwarder_options(text: str):
+    """--forwarder-options JSON: buttons, settings, core, and border/bottom image paths."""
+    import json
+
+    from nsui import forwarder_options
+
+    raw = json.loads(text)
+    read = lambda key: Path(raw[key]).read_bytes() if raw.get(key) else b""  # noqa: E731
+    return forwarder_options.Options(
+        buttons={str(k): (str(v) if v else None) for k, v in raw.get("buttons", {}).items()},
+        settings={str(k): str(v) for k, v in raw.get("settings", {}).items()},
+        core={str(k): str(v) for k, v in raw.get("core", {}).items()},
+        border=read("border"),
+        bottom=read("bottom"),
+    )
+
+
 def _wrap_templates() -> None:
     """Nintendo's GB/GBC (vcinject) and NES (nsui.nesvc) templates build with VC_CONFIG applied."""
     from vcinject import gbvc
@@ -244,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         print("error: vcinject is not installed in this container.", file=sys.stderr)
         return 1
     register()
-    global NES_EMULATOR
+    global NES_EMULATOR, FORWARDER_OPTIONS
     if "--nes-emulator" in argv:
         i = argv.index("--nes-emulator")
         NES_EMULATOR = argv[i + 1] if i + 1 < len(argv) else ""
@@ -262,8 +307,17 @@ def main(argv: list[str] | None = None) -> int:
             print('error: --vc-config takes JSON such as {"Mask/Dark0": "7"}', file=sys.stderr)
             return 2
         del argv[i : i + 2]
+    if "--forwarder-options" in argv:
+        i = argv.index("--forwarder-options")
+        try:
+            FORWARDER_OPTIONS = _forwarder_options(argv[i + 1])
+        except (IndexError, ValueError, TypeError, AttributeError, OSError) as exc:
+            print(f"error: --forwarder-options: {exc}", file=sys.stderr)
+            return 2
+        del argv[i : i + 2]
     _wrap_build()
     _wrap_templates()
+    _wrap_forwarders()
     if argv[:2] == ["setup", "--gbvc-donor"]:
         try:
             return _setup_nintendo(argv)

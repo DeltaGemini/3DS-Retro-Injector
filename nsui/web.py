@@ -16,6 +16,7 @@ from nsui import (
     banner_fix,
     banner_look,
     builds,
+    forwarder_options,
     forwarders,
     gba_sleep,
     models,
@@ -109,7 +110,12 @@ FORM_DEFAULTS = {
     "vc_blur": "keep",
     "vc_dark": "keep",
     "nes_clip": "",
+    "fw_buttons": "keep",
+    "fw_buttons_custom": "",
+    "fw_settings": "",
+    "fw_core": "",
 }
+LONG_FIELDS = {"fw_settings": 4000, "fw_core": 4000, "fw_buttons_custom": 200}
 
 
 def _values(query) -> dict:
@@ -117,7 +123,7 @@ def _values(query) -> dict:
     v = dict(FORM_DEFAULTS)
     for key in FORM_DEFAULTS:
         if key in query:
-            v[key] = str(query.get(key))[:80]
+            v[key] = str(query.get(key))[: LONG_FIELDS.get(key, 80)]
     v["lid_buttons"] = query.getlist("lid_buttons") if hasattr(query, "getlist") else []
     v["sleep_patch"] = bool(query.get("sleep_patch"))
     v["online"] = bool(query.get("online"))
@@ -130,6 +136,7 @@ def _values(query) -> dict:
         ("vc_blur", vc_config.BLUR),
         ("vc_dark", vc_config.DARK),
         ("nes_emulator", ("auto", "nintendo", "inject")),
+        ("fw_buttons", forwarder_options.LAYOUTS),
     ):
         if v[key] not in allowed:
             v[key] = FORM_DEFAULTS[key]
@@ -163,6 +170,18 @@ def _look_query(system: str, frame: str, cart: str) -> str:
 def _model_urls(mid: str, query: str) -> tuple[str, str]:
     base = f"/preview/model/{quote(mid)}"
     return f"{base}.png?{query}", f"{base}.json?{query}"
+
+
+def _fw_summary(v: dict) -> str:
+    """One line for the folded emulator-inject section."""
+    parts = []
+    if v["fw_buttons"] != "keep":
+        parts.append(f"buttons {v['fw_buttons']}")
+    for key, name in (("fw_settings", "settings"), ("fw_core", "core options")):
+        lines = [x for x in v[key].splitlines() if x.strip() and not x.strip().startswith("#")]
+        if lines:
+            parts.append(f"{len(lines)} {name}")
+    return " · ".join(parts) or "As in the template"
 
 
 def _vc_summary(v: dict) -> str:
@@ -237,6 +256,8 @@ def _form_context(error: str | None = None, query=None) -> dict:
         "palettes": vc_config.PALETTE_NAMES,
         "palette_shades": {k: shades[:4] for k, shades in vc_config.PALETTES.items()},
         "vc_summary": _vc_summary(v),
+        "fw_summary": _fw_summary(v),
+        "fw_layouts": forwarder_options.LAYOUTS,
         "error": error,
         "v": v,
         "engines": ui.ENGINES,
@@ -558,6 +579,12 @@ async def build(
     vc_blur: str = Form("keep"),
     vc_dark: str = Form("keep"),
     nes_clip: str = Form(""),
+    fw_buttons: str = Form("keep"),
+    fw_buttons_custom: str = Form(""),
+    fw_settings: str = Form(""),
+    fw_core: str = Form(""),
+    fw_border: UploadFile | None = File(None),
+    fw_bottom: UploadFile | None = File(None),
     long_title: str = Form(""),
     released: str = Form(""),
     plate_lang: str = Form("en"),
@@ -616,6 +643,12 @@ async def build(
                 vc_blur=vc_blur,
                 vc_dark=vc_dark,
                 nes_clip=nes_clip,
+                fw_buttons=fw_buttons,
+                fw_buttons_custom=fw_buttons_custom.strip(),
+                fw_settings=fw_settings,
+                fw_core=fw_core,
+                fw_border=(await _read(fw_border) or Upload("", b"")).data,
+                fw_bottom=(await _read(fw_bottom) or Upload("", b"")).data,
                 long_title=long_title.strip(),
                 released=released.strip(),
                 plate_lang=plate_lang,

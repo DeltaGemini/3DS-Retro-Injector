@@ -245,7 +245,30 @@
     </details>
 
     <details class="card sec" data-sec>
-      <summary class="sec-head"><span class="num">6</span><h2>Advanced</h2><span class="sec-sum">{{ advanced_summary }}</span></summary>
+      <summary class="sec-head"><span class="num">6</span><h2>Emulator injects</h2><span class="sec-sum">{{ fw_summary }}</span></summary>
+      <div class="sec-body">
+        <p class="hint">For games built on an emulator inject from the Templates page (RetroArch, or snes9x_3ds for SNES). Whatever a template doesn't have is skipped, and the build log says so.</p>
+        <div class="grid2">
+          <label class="lbl">Button layout
+            <select class="in" name="fw_buttons">
+              {% for key, name in fw_layouts.items() %}<option value="{{ key }}" {% if key == v.fw_buttons %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select></label>
+          <label class="lbl">Custom layout: console button = 3DS button
+            <input class="in" type="text" name="fw_buttons_custom" maxlength="200" placeholder="A=B, B=A, L2=none" value="{{ v.fw_buttons_custom }}"></label>
+          <label class="lbl">Border around the game (snes9x_3ds; 400×240)
+            <input class="in" type="file" name="fw_border" accept="image/*"></label>
+          <label class="lbl">Bottom-screen picture (RetroArch; 320×240)
+            <input class="in" type="file" name="fw_bottom" accept="image/*"></label>
+        </div>
+        <label class="lbl">Emulator settings, one <code>name = value</code> per line (retroarch.cfg, or snes9x_3ds.cfg)
+          <textarea class="in mono" name="fw_settings" rows="3" maxlength="4000" placeholder="video_smooth = false">{{ v.fw_settings }}</textarea></label>
+        <label class="lbl">RetroArch core options, one <code>name = value</code> per line
+          <textarea class="in mono" name="fw_core" rows="3" maxlength="4000" placeholder="mgba_skip_bios = ON">{{ v.fw_core }}</textarea></label>
+      </div>
+    </details>
+
+    <details class="card sec" data-sec>
+      <summary class="sec-head"><span class="num">7</span><h2>Advanced</h2><span class="sec-sum">{{ advanced_summary }}</span></summary>
       <div class="sec-body">
         <div class="grid2">
           <label class="lbl">Save type

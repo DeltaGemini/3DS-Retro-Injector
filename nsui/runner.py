@@ -10,7 +10,18 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from nsui import banner_fix, banner_look, bcwav, forwarders, gba_footer, gba_sleep, models, vc, vc_config
+from nsui import (
+    banner_fix,
+    banner_look,
+    bcwav,
+    forwarder_options,
+    forwarders,
+    gba_footer,
+    gba_sleep,
+    models,
+    vc,
+    vc_config,
+)
 from nsui.config import settings
 from nsui.goomba import check_gb_rom, wrap_rom
 from nsui.runner_errors import BuildError
@@ -40,6 +51,13 @@ class Options:
     vc_blur: str = "keep"
     vc_dark: str = "keep"
     nes_clip: str = ""
+    # Emulator injects (forwarder_options): button layout, settings, core options, pictures:
+    fw_buttons: str = "keep"
+    fw_buttons_custom: str = ""
+    fw_settings: str = ""
+    fw_core: str = ""
+    fw_border: bytes = b""
+    fw_bottom: bytes = b""
     long_title: str = ""
     released: str = ""
     plate_lang: str = "en"
@@ -73,6 +91,7 @@ class Options:
         if self.nes_emulator not in ("auto", "nintendo", "inject"):
             raise BuildError("Unknown NES emulator.")
         self.vc_settings()
+        self.forwarder_options()
         if self.released and not re.fullmatch(r"\d{4}", self.released):
             raise BuildError("The release year must be four digits.")
         if self.title_id and not re.fullmatch(r"[0-9A-Fa-f]{16}", self.title_id):
@@ -107,6 +126,23 @@ class Options:
         for name, text in (("Title", self.title), ("Publisher", self.publisher)):
             if len(text) > 40 or any(ord(c) < 32 for c in text):
                 raise BuildError(f"{name} must be 40 characters or fewer, on one line.")
+
+    def forwarder_options(self) -> forwarder_options.Options:
+        for data, what in ((self.fw_border, "border"), (self.fw_bottom, "bottom-screen picture")):
+            if len(data) > settings.max_aux_bytes:
+                raise BuildError(f"The {what} is larger than 8 MiB.")
+        try:
+            opts = forwarder_options.Options(
+                buttons=forwarder_options.layout(self.fw_buttons, self.fw_buttons_custom),
+                settings=forwarder_options.parse_lines(self.fw_settings, "Emulator settings"),
+                core=forwarder_options.parse_lines(self.fw_core, "Core options"),
+                border=self.fw_border,
+                bottom=self.fw_bottom,
+            )
+            forwarder_options.check(opts)
+        except forwarder_options.OptionsError as exc:
+            raise BuildError(str(exc)) from exc
+        return opts
 
     def vc_settings(self) -> vc_config.Settings:
         if self.vc_blur not in vc_config.BLUR or self.vc_dark not in vc_config.DARK:
@@ -179,6 +215,7 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
         online=opts.online,
         nes_emulator=opts.nes_emulator,
         vc_config={f"{sec}/{key}": v for (sec, key), v in opts.vc_settings().changes().items()},
+        forwarder=opts.forwarder_options(),
     )
     model = models.for_build(system, opts.banner_model)
     try:

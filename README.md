@@ -118,6 +118,24 @@ System and SG-1000. **Not yet tried on a console:** the builds are checked in CI
 (they install the file layout, not a working emulator), so whether each game starts, saves and finds its
 BIOS is for you to confirm.
 
+
+### Emulator inject options
+
+Under *Emulator injects* on the build form, for games built on an emulator inject (RetroArch, or
+snes9x_3ds for SNES). Each defaults to what the template came with, and anything a template doesn't
+have is skipped with a line in the build log:
+
+- **Button layout:** standard (each button on the 3DS button of the same name), swapped (A/B and X/Y
+  trade places), or custom, such as `A=B, B=A, L2=none` (console button = 3DS button).
+- **Emulator settings:** `name = value` lines for `retroarch.cfg`, or for snes9x_3ds's settings files.
+- **RetroArch core options:** `name = value` lines for the core, such as `mgba_skip_bios = ON`.
+- **Border** (snes9x_3ds): a picture shown around the game on the top screen, fitted to 400×240.
+- **Bottom-screen picture** (RetroArch injects that show one): fitted to 320×240.
+
+Box art and the game's name are looked up online when *Download box art from the internet* is ticked
+(vcinject engine): libretro's thumbnail database by checksum, serial or name, with RetroGamesNexus as a
+fallback for hacks.
+
 ## Banner fix
 
 Some injectors, New Super Ultimate Injector v28 among them, put the same "Virtual Console" plate in every

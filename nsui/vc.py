@@ -16,7 +16,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from nsui import forwarders
+from nsui import forwarder_options, forwarders
 from nsui.config import settings
 from nsui.runner_errors import BuildError
 
@@ -192,6 +192,7 @@ class VcOptions:
     online: bool = False
     nes_emulator: str = "auto"  # auto (Nintendo's when set up), nintendo, inject
     vc_config: dict[str, str] = field(default_factory=dict)  # "Section/Key": value (nsui.vc_config)
+    forwarder: forwarder_options.Options | None = None  # emulator inject options (nsui.forwarder_options)
 
 
 def _save_arg(save: str, rtc: str) -> str:
@@ -228,6 +229,13 @@ def build(
             cmd += ["--nes-emulator", opts.nes_emulator]
         if opts.vc_config and system in ("gb", "gbc", "nes"):
             cmd += ["--vc-config", json.dumps(opts.vc_config)]
+        if opts.forwarder is not None and not opts.forwarder.is_empty() and system != "gba":
+            spec = opts.forwarder.to_json()
+            for key in ("border", "bottom"):
+                if getattr(opts.forwarder, key):
+                    (work / f"{key}.img").write_bytes(getattr(opts.forwarder, key))
+                    spec[key] = str(work / f"{key}.img")
+            cmd += ["--forwarder-options", json.dumps(spec)]
         for flag, value in (
             ("--long-title", opts.long_title),
             ("--publisher", opts.publisher),
