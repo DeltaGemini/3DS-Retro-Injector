@@ -70,7 +70,10 @@ def recoloured(key: str, model: bytes, system: str, frame: RGB | None, cart: RGB
 def meshes(key: str, model: bytes) -> list[cgfx_mesh.Mesh]:
     def make():
         try:
-            return cgfx_mesh.meshes(model)
+            out = cgfx_mesh.meshes(model)
+            for extra in getattr(model, "extras", ()):
+                out = out + cgfx_mesh.meshes(extra)
+            return out
         except cgfx.CgfxError as exc:
             raise PreviewError(str(exc)) from exc
 
@@ -110,25 +113,122 @@ def scene(key: str, model: bytes) -> dict:
 
 
 class Recoloured(bytes):
-    """A model whose recoloured textures are kept as pixels (``pixels``: {name: (px, width, height)})."""
+    """A model whose changed textures are kept as pixels (``pixels``: {name: (px, width, height)}).
+    ``extras``: more CGFX models drawn with it (a language's plate)."""
 
-    def __new__(cls, data: bytes, pixels: dict):
+    def __new__(cls, data: bytes, pixels: dict, extras: tuple = ()):
         obj = super().__new__(cls, data)
         obj.pixels = pixels
+        obj.extras = tuple(extras)
         return obj
+
+
+def _decoded(model: bytes, name: str) -> tuple[list, int, int] | None:
+    for t in cgfx.textures(model):
+        if t.name == name:
+            if t.fmt not in texture.SUPPORTED:
+                return None
+            first = model[t.data_at : t.data_at + texture.level_size(t.fmt, t.width, t.height)]
+            return texture.decode_level(first, t.fmt, t.width, t.height), t.width, t.height
+    return None
 
 
 def _texture_pixels(model: bytes, name: str) -> tuple[list, int, int]:
     done = getattr(model, "pixels", {}).get(name)
     if done is not None:
         return done
-    for t in cgfx.textures(model):
-        if t.name == name:
-            if t.fmt not in texture.SUPPORTED:
-                break
-            first = model[t.data_at : t.data_at + texture.level_size(t.fmt, t.width, t.height)]
-            return texture.decode_level(first, t.fmt, t.width, t.height), t.width, t.height
+    for part in (model, *getattr(model, "extras", ())):
+        found = _decoded(part, name)
+        if found is not None:
+            return found
     raise PreviewError("No such texture in the banner model.")
+
+
+# --- the banner as the build would dress it: the game's picture and the plate's text -------------
+
+PLATE_TEXTURE = "COMMON2"  # vcinject writes the plate text into this texture
+SCREEN_TEXTURE = "COMMON1"  # and the game's picture into this one
+_LANG_SLOT = {"en": 0, "fr": 1, "de": 2, "it": 3, "es": 4, "nl": 5, "pt": 6, "ru": 7, "ja": 8}
+
+
+def _image(px: list, width: int, height: int):
+    from PIL import Image
+
+    img = Image.new("RGBA", (width, height))
+    img.putdata([tuple(p) for p in px])
+    return img
+
+
+def _pixels(img) -> list:
+    img = img.convert("RGBA")
+    get = getattr(img, "get_flattened_data", None) or img.getdata
+    return [tuple(p) for p in get()]
+
+
+def _plate_model(banner: cbmd_format.Cbmd, lang: str) -> bytes | None:
+    """The language's own plate model (most Virtual Console banners keep one per language)."""
+    slots = [_LANG_SLOT.get(lang, 0), 0, *sorted(banner.regions)]
+    for slot in slots:
+        if slot in banner.regions:
+            try:
+                return lz11.decompress(banner.regions[slot])
+            except lz11.LZ11Error:
+                continue
+    return None
+
+
+def dressed(
+    key: str,
+    banner: bytes,
+    system: str,
+    frame: RGB | None,
+    cart: RGB | None,
+    picture=None,
+    title: str = "",
+    subtitle: str = "",
+    lang: str = "en",
+) -> bytes:
+    """The banner with the game's picture on its screen and the plate's text, then the colours: what a
+    vcinject build makes, for the preview. ``picture``: a PIL image or None (the model's own)."""
+
+    def make() -> bytes:
+        try:
+            parsed = cbmd_format.parse(banner)
+            model = lz11.decompress(parsed.common)
+        except (cbmd_format.BannerError, lz11.LZ11Error) as exc:
+            raise PreviewError(f"Not a banner this can read ({exc}).") from exc
+        pixels: dict = {}
+        plate = _plate_model(parsed, lang)
+        try:
+            from vcinject import vcbanner
+        except ImportError:
+            vcbanner = None
+        if vcbanner is not None and picture is not None:
+            screen = _decoded(model, SCREEN_TEXTURE)
+            if screen is not None:
+                try:
+                    composed = vcbanner.compose_screen(_image(*screen), picture.convert("RGB"), system)
+                except Exception:  # noqa: BLE001 - a screen vcinject can't place a picture on: as it is
+                    composed = None
+                if composed is not None:
+                    pixels[SCREEN_TEXTURE] = (_pixels(composed), screen[1], screen[2])
+        if vcbanner is not None and (title or subtitle):
+            for part in (model, plate):
+                found = _decoded(part, PLATE_TEXTURE) if part is not None else None
+                if found is not None and found[1] >= 128 and found[2] >= 32:
+                    try:
+                        drawn = vcbanner.render_plate(_image(*found), title, subtitle)
+                    except Exception:  # noqa: BLE001 - not a plate vcinject can write on: as it is
+                        break
+                    pixels[PLATE_TEXTURE] = (_pixels(drawn), found[1], found[2])
+                    break
+        try:
+            out = banner_look.recolour_model(model, system, frame, cart, pixels)[0]
+        except (cgfx.CgfxError, texture.TextureError):
+            out = model
+        return Recoloured(out, pixels, (plate,) if plate is not None else ())
+
+    return _cached(("dressed", key), make)
 
 
 def texture_png(key: str, model: bytes, name: str) -> bytes:

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import re
 import shutil
+import threading
+from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -659,6 +663,160 @@ def preview_scene(mid: str, system: str = "gba", frame: str = "", cart: str = ""
 @app.get("/preview/model/{mid}/texture/{name}.png")
 def preview_texture(mid: str, name: str, system: str = "gba", frame: str = "", cart: str = ""):
     key, model = _preview_model(mid, system, frame, cart)
+    try:
+        data = preview.texture_png(key, model, name)
+    except preview.PreviewError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return Response(data, media_type="image/png", headers=PREVIEW_HEADERS)
+
+
+# The banner as a build would dress it: the chosen picture on the screen and the plate's text. The page
+# posts what's in the form and gets back URLs for that one look (kept for the last few looks).
+_DRESSED: OrderedDict[str, tuple[str, bytes]] = OrderedDict()
+_DRESSED_KEEP = 16
+_DRESSED_LOCK = threading.Lock()
+
+
+def _dressed(token: str) -> tuple[str, bytes]:
+    with _DRESSED_LOCK:
+        found = _DRESSED.get(token)
+    if found is None:
+        raise HTTPException(404, "That preview has expired; change something to make it again.")
+    return found
+
+
+@app.post("/preview/dressed")
+async def preview_dressed(
+    mid: str = Form(""),
+    system: str = Form("gba"),
+    frame: str = Form(""),
+    cart: str = Form(""),
+    title: str = Form(""),
+    plate_title: str = Form(""),
+    plate_subtitle: str = Form(""),
+    released: str = Form(""),
+    publisher: str = Form(""),
+    plate_lang: str = Form("en"),
+    banner_fit: str = Form("crop"),
+    banner_x: str = Form("0"),
+    banner_y: str = Form("0"),
+    banner_art: str = Form(""),
+    banner: UploadFile | None = File(None),
+):
+    """URLs for the 3D scene and still of the model wearing the form's picture and plate text."""
+    from nsui import banner_fit as fitting
+
+    model = models.get(mid)
+    if model is None:
+        raise HTTPException(404, "No such banner model.")
+    if system not in vc.SYSTEM_NAMES:
+        system = "gba"
+    try:
+        frame_rgb = banner_look.parse_colour(frame)
+        cart_rgb = banner_look.parse_colour(cart)
+    except banner_look.LookError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    picture = b""
+    if banner is not None and banner.filename:
+        picture = await banner.read(settings.max_aux_bytes + 1)
+        if len(picture) > settings.max_aux_bytes:
+            raise HTTPException(413, "That picture is too big.")
+    elif banner_art:
+        try:
+            picture = await run_in_threadpool(artwork.fetch, banner_art)
+        except artwork.ArtError:
+            picture = b""
+    fit, x, y = banner_fit if banner_fit in fitting.FITS else "crop", _offset(banner_x), _offset(banner_y)
+    if picture and fitting.needed(fit, x, y):
+        try:
+            picture = await run_in_threadpool(fitting.fit, picture, system, fit, x, y)
+        except fitting.BannerFitError:
+            pass
+    lang = plate_lang if plate_lang in vc.PLATE_LANGS else "en"
+    year = released.strip() if re.fullmatch(r"\d{4}", released.strip()) else ""
+    text_title = (plate_title or title).strip()[:64]
+    subtitle = plate_subtitle.strip()[:64]
+    if not subtitle and text_title:
+        try:
+            from vcinject.vcbanner import released_text
+
+            subtitle = released_text(lang, year or None, publisher.strip()[:40])
+        except ImportError:
+            subtitle = year
+    try:
+        stat = model.path.stat()
+        banner_bytes = model.path.read_bytes()
+    except OSError as exc:
+        raise HTTPException(404, "No such banner model.") from exc
+    digest = hashlib.sha256()
+    for part in (mid, stat.st_mtime_ns, system, frame, cart, text_title, subtitle, lang, picture):
+        digest.update(part if isinstance(part, bytes) else str(part).encode())
+        digest.update(b"\0")
+    token = digest.hexdigest()[:20]
+    with _DRESSED_LOCK:
+        known = token in _DRESSED
+    if not known:
+        image = None
+        if picture:
+            try:
+                from PIL import Image
+
+                image = Image.open(io.BytesIO(picture))
+                image.load()
+            except Exception:  # noqa: BLE001 - not a picture: the model's own screen stays
+                image = None
+        key = f"dressed:{token}"
+        try:
+            dressed = await run_in_threadpool(
+                preview.dressed,
+                key,
+                banner_bytes,
+                system,
+                frame_rgb,
+                cart_rgb,
+                image,
+                text_title,
+                subtitle,
+                lang,
+            )
+        except preview.PreviewError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        with _DRESSED_LOCK:
+            _DRESSED[token] = (key, dressed)
+            while len(_DRESSED) > _DRESSED_KEEP:
+                _DRESSED.popitem(last=False)
+    base = f"/preview/dressed/{token}"
+    return JSONResponse(
+        {"scene": f"{base}.json", "still": f"{base}.png"}, headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/preview/dressed/{token}.json")
+def preview_dressed_scene(token: str):
+    key, model = _dressed(token)
+    try:
+        scene = preview.scene(key, model)
+    except preview.PreviewError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    for mesh in scene["meshes"]:
+        if mesh["texture"]:
+            mesh["textureUrl"] = f"/preview/dressed/{token}/texture/{quote(mesh['texture'])}.png"
+    return JSONResponse(scene, headers=PREVIEW_HEADERS)
+
+
+@app.get("/preview/dressed/{token}.png")
+def preview_dressed_still(token: str):
+    key, model = _dressed(token)
+    try:
+        data = preview.still_png(key, model)
+    except preview.PreviewError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(data, media_type="image/png", headers=PREVIEW_HEADERS)
+
+
+@app.get("/preview/dressed/{token}/texture/{name}.png")
+def preview_dressed_texture(token: str, name: str):
+    key, model = _dressed(token)
     try:
         data = preview.texture_png(key, model, name)
     except preview.PreviewError as exc:

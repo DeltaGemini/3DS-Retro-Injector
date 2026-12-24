@@ -307,6 +307,7 @@ function setupBuild() {
   };
   const modelId = () => { const el = checkedValue(form, "banner_model"); return el && el.value ? el.value : (defaults[system] || {}).id || ""; };
 
+  const DRESS_FIELDS = ["title", "plate_title", "plate_subtitle", "released", "publisher", "plate_lang", "banner_art", "banner_fit", "banner_x", "banner_y"];
   const box = $("[data-viewer]"), still = $("[data-still]", box), empty = $("[data-viewer-empty]", box);
   const tag = $("[data-viewer-tag]"), hint = $("[data-viewer-hint]");
   let viewer = null;
@@ -314,7 +315,7 @@ function setupBuild() {
   if (viewer) {
     new ResizeObserver(() => viewer.resize()).observe(box);
   }
-  let timer = 0;
+  let timer = 0, lookSeq = 0;
   function updateLook() {
     const frame = colourOf("frame_pick"), cart = colourOf("cart_pick");
     for (const pick of ["frame_pick", "cart_pick"]) {
@@ -340,9 +341,25 @@ function setupBuild() {
     if (frame) q.set("frame", frame);
     if (cart) q.set("cart", cart);
     const base = `/preview/model/${encodeURIComponent(id)}`;
+    let sceneUrl = `${base}.json?${q}`, stillUrl = `${base}.png?${q}`;
+    // The chosen picture and the plate's text, as the build will put them on the banner
+    const seq = ++lookSeq;
+    try {
+      const body = new FormData();
+      body.set("mid", id); body.set("system", system); body.set("frame", frame); body.set("cart", cart);
+      for (const name of DRESS_FIELDS) {
+        const el = form.elements[name];
+        if (el && !(el instanceof RadioNodeList)) body.set(name, el.value);
+      }
+      const file = form.elements.banner && form.elements.banner.files && form.elements.banner.files[0];
+      if (file) body.set("banner", file);
+      const res = await fetch("/preview/dressed", { method: "POST", body, credentials: "same-origin" });
+      if (seq !== lookSeq) return; // a newer change arrived meanwhile
+      if (res.ok) { const urls = await res.json(); sceneUrl = urls.scene; stillUrl = urls.still; }
+    } catch (err) { /* keep the plain model */ }
     if (viewer) {
       try {
-        await viewer.load(`${base}.json?${q}`);
+        await viewer.load(sceneUrl);
         if (still) still.hidden = true;
         tag.hidden = false;
         hint.textContent = viewer.reduce.matches ? "Drag to turn it" : "Turns slowly · drag to turn it";
@@ -351,13 +368,16 @@ function setupBuild() {
     }
     let img = still || $("img", box);
     if (!img) { img = document.createElement("img"); img.className = "still"; img.alt = "The banner with the chosen model and colours"; box.prepend(img); }
-    img.src = `${base}.png?${q}`;
+    img.src = stillUrl;
     img.hidden = false;
     tag.hidden = true;
     hint.textContent = "";
   }
   form.addEventListener("change", (e) => {
-    if (["banner_model", "frame_pick", "cart_pick"].includes(e.target.name)) updateLook();
+    if (["banner_model", "frame_pick", "cart_pick", "banner", "banner_art", ...DRESS_FIELDS].includes(e.target.name)) updateLook();
+  });
+  form.addEventListener("input", (e) => {
+    if (DRESS_FIELDS.includes(e.target.name)) { clearTimeout(timer); timer = setTimeout(updateLook, 450); }
   });
   $$("[data-custom-colour]", form).forEach((c) => c.addEventListener("input", () => {
     const radio = c.closest("label").querySelector('input[type="radio"]');
@@ -430,9 +450,13 @@ function setupArt(form, getSystem, onIcon) {
   const grid = $("[data-art-grid]", box), status = $("[data-art-status]", box), again = $("[data-art-find]", box);
   const slots = { banner: $("[data-art-banner]", box), icon: $("[data-art-icon]", box) };
   const rom = $("[data-rom]", form), title = $("[data-title]", form), project = $("input[name=project]", form);
-  let crc = "", seq = 0;
+  let crc = "", seq = 0, shownBanner = slots.banner.value;
 
   const mark = () => {
+    if (slots.banner.value !== shownBanner) { // the preview wears the chosen picture
+      shownBanner = slots.banner.value;
+      slots.banner.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     $$(".art-card", grid).forEach((card) => {
       for (const slot of ["banner", "icon"]) {
         const on = slots[slot].value === card.dataset.ref;
@@ -519,7 +543,7 @@ function setupArt(form, getSystem, onIcon) {
     mark();
   }
 
-  rom.addEventListener("change", () => { slots.banner.value = ""; slots.icon.value = ""; look(); });
+  rom.addEventListener("change", () => { slots.banner.value = ""; slots.icon.value = ""; mark(); look(); });
   again.addEventListener("click", look);
   if (project || slots.banner.value || slots.icon.value) {
     const pre = [slots.banner.value, slots.icon.value].filter(Boolean);

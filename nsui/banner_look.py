@@ -154,8 +154,11 @@ def _repaint(
         return False
     if texture.levels_size(tex.fmt, tex.width, tex.height, tex.levels) != tex.size:
         return False
-    first = bytes(model[tex.data_at : tex.data_at + texture.level_size(tex.fmt, tex.width, tex.height)])
-    px = texture.decode_level(first, tex.fmt, tex.width, tex.height)
+    if pixels is not None and tex.name in pixels:
+        px = pixels[tex.name][0]  # already changed for the preview (the game's picture): colour that
+    else:
+        first = bytes(model[tex.data_at : tex.data_at + texture.level_size(tex.fmt, tex.width, tex.height)])
+        px = texture.decode_level(first, tex.fmt, tex.width, tex.height)
     mask = None
     if ring:
         mask = ring_mask(px, tex.width, tex.height)

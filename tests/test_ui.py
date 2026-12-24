@@ -306,3 +306,64 @@ def test_palette_swatches_match_the_emulator_palettes():
     for key, shades in vc_config.PALETTES.items():
         for i, colour in enumerate(shades[:4]):
             assert f".pal-{key}-{i} {{ background: {colour}; }}" in css
+
+
+# --- the preview wearing the form's picture and plate text ---------------------------------------
+
+
+def test_dressed_preview_puts_the_picture_and_plate_text_on_the_banner():
+    pytest.importorskip("vcinject")
+    from PIL import Image
+
+    from nsui import preview
+    from tests.cia_factory import cbmd, cgfx
+
+    grey = [(150, 150, 150, 255)] * (128 * 128)
+    # a framed screen: an opaque border round a transparent window, as vcinject's templates have
+    screen = [
+        (40, 40, 40, 255) if x < 8 or x >= 120 or y < 8 or y >= 120 else (0, 0, 0, 0)
+        for y in range(128)
+        for x in range(128)
+    ]
+    common = cgfx([("COMMON1", "RGBA8", 128, 128, 1, screen)])
+    # a plate: a dark "Virtual Console" badge on the left, a light text area to its right
+    plate_px = [(90, 90, 90, 255) if x < 60 else (235, 235, 235, 255) for y in range(64) for x in range(256)]
+    plate = cgfx([("COMMON2", "RGBA8", 256, 64, 1, plate_px)])
+    banner = cbmd({0: plate}, common=common)
+    picture = Image.new("RGB", (240, 160), (220, 30, 30))
+
+    plain = preview.dressed("t-plain", banner, "gba", None, None)
+    dressed = preview.dressed("t-dressed", banner, "gba", None, None, picture, "My Game", "Released: 2002")
+    assert plain.extras and dressed.extras  # the language's plate is drawn with the console
+    screen_px, w, h = dressed.pixels["COMMON1"]
+    assert (w, h) == (128, 128)
+    assert screen_px[64 * 128 + 64][:3] == (220, 30, 30)  # the picture is in the screen window
+    assert dressed.pixels["COMMON2"][0] != plate_px  # text drawn on the plate
+    assert "COMMON1" not in plain.pixels and grey  # nothing chosen: the model's own screen
+
+
+def test_dressed_preview_route(client, looks):
+    def post(**fields):
+        data = {"mid": "look-gba", "system": "gba", **fields}
+        return client.post("/preview/dressed", data=data)
+
+    first = post(title="One").json()
+    assert first["scene"].startswith("/preview/dressed/") and first["still"].endswith(".png")
+    assert post(title="One").json() == first  # same form, same look
+    second = post(title="Two").json()
+    assert second != first
+    scene = client.get(first["scene"]).json()
+    (mesh,) = scene["meshes"]
+    assert mesh["textureUrl"].startswith("/preview/dressed/")
+    assert client.get(mesh["textureUrl"]).content.startswith(b"\x89PNG")
+    assert client.get(first["still"]).headers["content-type"] == "image/png"
+    # a picture upload is accepted; something that isn't a picture leaves the model's own screen
+    r = client.post(
+        "/preview/dressed",
+        data={"mid": "look-gba"},
+        files={"banner": ("x.png", b"not a picture", "image/png")},
+    )
+    assert r.status_code == 200
+    assert post(mid="nope").status_code == 404
+    assert post(frame="red").status_code == 400
+    assert client.get("/preview/dressed/0000.json").status_code == 404
