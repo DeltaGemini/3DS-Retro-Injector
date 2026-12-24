@@ -22,6 +22,9 @@ services:
       # - ${GOOMBA_FILE}:/goomba/goomba.gba:ro
     environment:
       - RETRO_OUTPUT_DIR=/output
+      # Inside the container the data folder is always /data. Set here so a RETRO_DATA_DIR in the
+      # Environment box (the folder on the NAS, used by the volume line above) can't override it.
+      - RETRO_DATA_DIR=/data
       # Address the 3DS uses to download builds (FBI Remote Install QR code); empty = the browser's.
       - RETRO_PUBLIC_URL=${RETRO_PUBLIC_URL:-}
       # RetroManager, where the build page finds pictures first (empty = not used).
