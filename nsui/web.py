@@ -185,6 +185,8 @@ FORM_DEFAULTS = {
     "plate_subtitle": "",
     "banner_art": "",  # a picture chosen in the picker (see nsui.artwork)
     "icon_art": "",
+    "logo_art": "",
+    "plate_style": "text",  # the 3D banner's plate: title text, the game's logo, or the logo alone
 }
 FLAGS = ("sleep_patch", "online", "hide_activity")  # tick boxes the form remembers
 LONG_FIELDS = {
@@ -193,6 +195,7 @@ LONG_FIELDS = {
     "fw_buttons_custom": 200,
     "banner_art": 420,
     "icon_art": 420,
+    "logo_art": 420,
 }
 
 
@@ -230,6 +233,7 @@ def _values(query) -> dict:
         ("icon_fit", icon_fit.FITS),
         ("icon_frame", ("vc", "none")),
         ("banner_fit", banner_fit.FITS),
+        ("plate_style", ("text", "logo", "logo_only")),
     ):
         if v[key] not in allowed:
             v[key] = FORM_DEFAULTS[key]
@@ -677,6 +681,20 @@ _DRESSED_KEEP = 16
 _DRESSED_LOCK = threading.Lock()
 
 
+def _picture(data: bytes):
+    """A PIL picture from upload bytes, or None when it isn't one."""
+    if not data:
+        return None
+    try:
+        from PIL import Image
+
+        image = Image.open(io.BytesIO(data))
+        image.load()
+    except Exception:  # noqa: BLE001 - not a picture: the preview goes without it
+        return None
+    return image
+
+
 def _dressed(token: str) -> tuple[str, bytes]:
     with _DRESSED_LOCK:
         found = _DRESSED.get(token)
@@ -702,6 +720,9 @@ async def preview_dressed(
     banner_y: str = Form("0"),
     banner_art: str = Form(""),
     banner: UploadFile | None = File(None),
+    plate_style: str = Form("text"),
+    logo_art: str = Form(""),
+    logo: UploadFile | None = File(None),
 ):
     """URLs for the 3D scene and still of the model wearing the form's picture and plate text."""
     from nsui import banner_fit as fitting
@@ -726,6 +747,20 @@ async def preview_dressed(
             picture = await run_in_threadpool(artwork.fetch, banner_art)
         except artwork.ArtError:
             picture = b""
+    logo_data = b""
+    style = plate_style if plate_style in ("logo", "logo_only") else "text"
+    if style != "text":
+        if logo is not None and logo.filename:
+            logo_data = await logo.read(settings.max_aux_bytes + 1)
+            if len(logo_data) > settings.max_aux_bytes:
+                raise HTTPException(413, "That logo is too big.")
+        elif logo_art:
+            try:
+                logo_data = await run_in_threadpool(artwork.fetch, logo_art)
+            except artwork.ArtError:
+                logo_data = b""
+    if not logo_data:
+        style = "text"
     fit, x, y = banner_fit if banner_fit in fitting.FITS else "crop", _offset(banner_x), _offset(banner_y)
     if picture and fitting.needed(fit, x, y):
         try:
@@ -749,35 +784,44 @@ async def preview_dressed(
     except OSError as exc:
         raise HTTPException(404, "No such banner model.") from exc
     digest = hashlib.sha256()
-    for part in (mid, stat.st_mtime_ns, system, frame, cart, text_title, subtitle, lang, picture):
+    for part in (
+        __version__,  # a new release may draw differently: don't reuse a browser's cached files
+        mid,
+        stat.st_mtime_ns,
+        system,
+        frame,
+        cart,
+        text_title,
+        subtitle,
+        lang,
+        picture,
+        style,
+        logo_data,
+    ):
         digest.update(part if isinstance(part, bytes) else str(part).encode())
         digest.update(b"\0")
     token = digest.hexdigest()[:20]
     with _DRESSED_LOCK:
         known = token in _DRESSED
     if not known:
-        image = None
-        if picture:
-            try:
-                from PIL import Image
-
-                image = Image.open(io.BytesIO(picture))
-                image.load()
-            except Exception:  # noqa: BLE001 - not a picture: the model's own screen stays
-                image = None
+        image, logo_image = _picture(picture), _picture(logo_data)
         key = f"dressed:{token}"
+        look_style = style if logo_image is not None else "text"
         try:
             dressed = await run_in_threadpool(
-                preview.dressed,
-                key,
-                banner_bytes,
-                system,
-                frame_rgb,
-                cart_rgb,
-                image,
-                text_title,
-                subtitle,
-                lang,
+                lambda: preview.dressed(
+                    key,
+                    banner_bytes,
+                    system,
+                    frame_rgb,
+                    cart_rgb,
+                    image,
+                    text_title,
+                    subtitle,
+                    lang,
+                    logo=logo_image,
+                    plate_style=look_style,
+                )
             )
         except preview.PreviewError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -926,6 +970,7 @@ async def build(
     fw_border: UploadFile | None = File(None),
     fw_bottom: UploadFile | None = File(None),
     gb_patch: UploadFile | None = File(None),
+    logo: UploadFile | None = File(None),
     long_title: str = Form(""),
     released: str = Form(""),
     plate_lang: str = Form("en"),
@@ -954,6 +999,8 @@ async def build(
     hide_activity: str = Form(""),
     banner_art: str = Form(""),
     icon_art: str = Form(""),
+    logo_art: str = Form(""),
+    plate_style: str = Form("text"),
     icon_fit_: str = Form("crop", alias="icon_fit"),
     icon_frame: str = Form("vc"),
     banner_fit_: str = Form("crop", alias="banner_fit"),
@@ -987,10 +1034,11 @@ async def build(
         "fw_border": await _read(fw_border),
         "fw_bottom": await _read(fw_bottom),
         "gb_patch": await _read(gb_patch),
+        "logo": await _read(logo),
     }
     use = {slot: ups[slot] or stored.get(slot) for slot in ups}
     try:
-        for slot, ref in (("banner", banner_art), ("icon", icon_art)):
+        for slot, ref in (("banner", banner_art), ("icon", icon_art), ("logo", logo_art)):
             if ref and not ups[slot]:  # a file chosen now wins; a picked picture beats a stored file
                 try:
                     data = await run_in_threadpool(artwork.fetch, ref)
@@ -1051,6 +1099,8 @@ async def build(
                 plate_title=plate_title.strip(),
                 plate_subtitle=plate_subtitle.strip(),
                 gb_patch=(use["gb_patch"] or Upload("", b"")).data,
+                plate_style=plate_style,
+                plate_logo=(use["logo"] or Upload("", b"")).data,
             ),
             use["patch"],
             use["icon"],

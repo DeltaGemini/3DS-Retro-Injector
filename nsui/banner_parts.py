@@ -121,3 +121,74 @@ def put(data: bytes, name: str, img: Image.Image) -> bytes:
     if len(encoded) != tex.size:
         return data
     return data[: tex.data_at] + encoded + data[tex.data_at + tex.size :]
+
+
+# --- the game's logo on the plate --------------------------------------------------------------------
+
+PLATE_STYLES = ("text", "logo", "logo_only")  # title text (vcinject's), logo + second line, logo alone
+
+
+def _grey_logo(logo: Image.Image) -> Image.Image:
+    """The logo in grey with a dark outline, cropped to what's visible: the plate texture is grey (LA8),
+    and the outline keeps white or pale logos readable on the light plate."""
+    from PIL import ImageFilter
+
+    rgba = logo.convert("RGBA")
+    box = rgba.getchannel("A").point(lambda a: 255 if a > 16 else 0).getbbox()
+    if box:
+        rgba = rgba.crop(box)
+    alpha = rgba.getchannel("A")
+    grey = rgba.convert("L").point(lambda v: 30 + v * 200 // 255)
+    out = Image.new("RGBA", rgba.size, (0, 0, 0, 0))
+    edge = alpha.filter(ImageFilter.MaxFilter(3))
+    out.paste(Image.new("RGBA", rgba.size, (35, 35, 35, 255)), (0, 0), edge)
+    out.paste(Image.merge("RGBA", (grey, grey, grey, alpha)), (0, 0), alpha)
+    return out
+
+
+def _fit_into(img: Image.Image, width: int, height: int) -> Image.Image:
+    scale = min(width / img.width, height / img.height)
+    size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
+    return img.resize(size, Image.LANCZOS)
+
+
+def logo_plate(template: Image.Image, logo: Image.Image, subtitle: str, style: str) -> Image.Image:
+    """The plate texture with the game's logo: in place of the title (``logo``, the second line kept
+    under it) or standing alone where the plate was (``logo_only``: the rest made see-through)."""
+    from PIL import ImageDraw
+    from vcinject import vcbanner
+
+    mark = _grey_logo(logo)
+    w, h = template.size
+    if style == "logo_only":
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        fitted = _fit_into(mark, w - 4, h - 4)  # a clear border: the plate's edges sample it
+        out.paste(fitted, ((w - fitted.width) // 2, (h - fitted.height) // 2), fitted)
+        return out
+    plate = template.convert("LA").convert("RGBA")
+    layout = vcbanner._layout(plate)
+    px = plate.load()
+    for y in layout.rows:  # erase the old text with the plate's own background, as vcinject does
+        bg = px[layout.text_left, y]
+        for x in range(layout.text_left, layout.text_right + 1):
+            px[x, y] = bg
+    top, bottom = min(layout.rows), max(layout.rows)
+    width = layout.text_right - layout.text_left - 6
+    draw = ImageDraw.Draw(plate)
+    sub_font = vcbanner._fit(draw, subtitle, width, 12, 8) if subtitle else None
+    sub_height = sub_font.size + 3 if sub_font else 0
+    fitted = _fit_into(mark, width, bottom - top + 1 - sub_height - 2)
+    block = fitted.height + sub_height
+    y = top + (bottom - top + 1 - block) // 2
+    x = layout.text_left + 3 + (width - fitted.width) // 2
+    plate.paste(fitted, (x, y), fitted)
+    if sub_font:
+        centre = (layout.text_left + layout.text_right) / 2
+        draw.text(
+            (centre, y + fitted.height + sub_height / 2 + 1),
+            subtitle,
+            font=sub_font,
+            fill=(40, 40, 40, 255),
+            anchor="mm",
+        )
+    return plate

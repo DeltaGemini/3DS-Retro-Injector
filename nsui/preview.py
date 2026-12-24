@@ -191,9 +191,12 @@ def dressed(
     title: str = "",
     subtitle: str = "",
     lang: str = "en",
+    logo=None,
+    plate_style: str = "text",
 ) -> bytes:
     """The banner with the game's picture on its screen and the plate's text, then the colours: what a
-    vcinject build makes, for the preview. ``picture``: a PIL image or None (the model's own)."""
+    vcinject build makes, for the preview. ``picture``: a PIL image or None (the model's own). ``logo``
+    with ``plate_style`` logo/logo_only puts the game's logo on the plate instead of the title."""
 
     def make() -> bytes:
         try:
@@ -220,13 +223,18 @@ def dressed(
                         except Exception:  # noqa: BLE001, S112 - a screen vcinject can't place a picture on
                             continue
                         pixels[name] = (_pixels(composed), composed.width, composed.height)
-            if title or subtitle:
+            with_logo = logo is not None and plate_style in ("logo", "logo_only")
+            if title or subtitle or with_logo:
                 for part, _shared in parts:
                     name = banner_parts.plate_texture(part)
                     if name is None:
                         continue
                     try:
-                        drawn = vcbanner.render_plate(banner_parts.decode(part, name), title, subtitle)
+                        template = banner_parts.decode(part, name)
+                        if with_logo:
+                            drawn = banner_parts.logo_plate(template, logo, subtitle, plate_style)
+                        else:
+                            drawn = vcbanner.render_plate(template, title, subtitle)
                     except Exception:  # noqa: BLE001, S112 - not a plate vcinject can write on: as it is
                         continue
                     pixels[name] = (_pixels(drawn), drawn.width, drawn.height)

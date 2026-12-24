@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 import subprocess
 from contextlib import suppress
@@ -92,6 +93,8 @@ class Options:
     plate_title: str = ""  # the 3D banner's plate text; empty = the title and "Released <year>"
     plate_subtitle: str = ""
     gb_patch: bytes = b""  # a Game Boy VC .patch file for Nintendo's Game Boy emulator
+    plate_style: str = "text"  # the 3D banner's plate: title text, the logo, or the logo alone
+    plate_logo: bytes = b""  # the game's logo picture for plate_style logo/logo_only
     version: str = ""  # major.minor.micro; empty = keep the build's
     hide_activity: bool = False  # don't record play time in the Activity Log
 
@@ -116,6 +119,16 @@ class Options:
         for text, what in ((self.plate_title, "plate title"), (self.plate_subtitle, "plate's second line")):
             if len(text) > 64 or any(ord(c) < 32 for c in text):
                 raise BuildError(f"The {what} must be 64 characters or fewer, on one line.")
+        if self.plate_style not in ("text", "logo", "logo_only"):
+            raise BuildError("Unknown plate style.")
+        if self.plate_style != "text" and self.plate_logo:
+            try:
+                from PIL import Image
+
+                with Image.open(io.BytesIO(self.plate_logo)) as img:
+                    img.verify()
+            except Exception as exc:  # noqa: BLE001 - any reason: it isn't a picture we can use
+                raise BuildError("The logo isn't a picture this can read.") from exc
         if self.gb_patch and (len(self.gb_patch) > 1024 * 1024 or b"\0" in self.gb_patch):
             raise BuildError("The Game Boy patch file must be a text .patch file of 1 MiB or less.")
         if self.released and not re.fullmatch(r"\d{4}", self.released):
@@ -252,6 +265,8 @@ def _build_with_vcinject(rom, system, suffix, opts, stem, patch, icon, banner):
         plate_title=opts.plate_title,
         plate_subtitle=opts.plate_subtitle,
         gb_patch=opts.gb_patch,
+        plate_logo=opts.plate_logo if opts.plate_style != "text" else b"",
+        plate_style=opts.plate_style,
     )
     model = models.for_build(system, opts.banner_model)
     try:
@@ -318,6 +333,8 @@ def build_cia(
     if opts.gb_patch and system not in ("gb", "gbc"):
         raise BuildError("A Game Boy patch file only works with Game Boy and Game Boy Color games.")
     stem, cia, log = _build_cia(rom, opts, patch, icon, banner)
+    if opts.plate_style != "text" and not opts.plate_logo:
+        log += "\nNo logo was chosen, so the plate shows the title."
     if opts.gb_patch and "Game Boy VC patch file: added" not in log:
         log += (
             "\nThe Game Boy patch file was not used: only Nintendo's Game Boy emulator reads one "

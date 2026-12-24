@@ -100,7 +100,10 @@ overwritten.
 
 *Banner picture* fills the banner's screen, cropped from the middle (the two sliders move the crop), or
 shows the **whole picture** with black bars. *Plate text* (under the pictures) replaces the title and
-"Released <year>" on the plate of 3D Virtual Console banners, in every language.
+"Released <year>" on the plate of 3D Virtual Console banners, in every language. The plate can show
+the **game's logo** instead of the title (with the second line under it), or the logo alone with no
+plate: pick a logo with a picture's *Logo* button or choose a file. The 3DS draws the plate in grey,
+so the logo is grey too, with a dark outline so pale logos still show.
 
 A match by file name or checksum picks the title screen for the banner and the box art for the icon
 for you; a match by title only offers them. Pictures pass through this server, so RetroManager's
