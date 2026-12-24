@@ -72,7 +72,10 @@ def meshes(key: str, model: bytes) -> list[cgfx_mesh.Mesh]:
         try:
             out = cgfx_mesh.meshes(model)
             for extra in getattr(model, "extras", ()):
-                out = out + cgfx_mesh.meshes(extra)
+                try:
+                    out = out + cgfx_mesh.meshes(extra)
+                except cgfx.CgfxError:
+                    pass  # a language part with textures only: the shared model draws its plate
             return out
         except cgfx.CgfxError as exc:
             raise PreviewError(str(exc)) from exc
@@ -137,7 +140,8 @@ def _texture_pixels(model: bytes, name: str) -> tuple[list, int, int]:
     done = getattr(model, "pixels", {}).get(name)
     if done is not None:
         return done
-    for part in (model, *getattr(model, "extras", ())):
+    # a language's part replaces the shared model's texture of the same name, as on the console
+    for part in (*getattr(model, "extras", ()), model):
         found = _decoded(part, name)
         if found is not None:
             return found
@@ -203,25 +207,29 @@ def dressed(
             from vcinject import vcbanner
         except ImportError:
             vcbanner = None
-        if vcbanner is not None and picture is not None:
-            screen = _decoded(model, SCREEN_TEXTURE)
-            if screen is not None:
-                try:
-                    composed = vcbanner.compose_screen(_image(*screen), picture.convert("RGB"), system)
-                except Exception:  # noqa: BLE001 - a screen vcinject can't place a picture on: as it is
-                    composed = None
-                if composed is not None:
-                    pixels[SCREEN_TEXTURE] = (_pixels(composed), screen[1], screen[2])
-        if vcbanner is not None and (title or subtitle):
-            for part in (model, plate):
-                found = _decoded(part, PLATE_TEXTURE) if part is not None else None
-                if found is not None and found[1] >= 128 and found[2] >= 32:
+        if vcbanner is not None:
+            from nsui import banner_parts
+
+            parts = [(model, True)] + ([(plate, False)] if plate is not None else [])
+            if picture is not None:
+                rgb = picture.convert("RGB")
+                for part, shared in parts:
+                    for name in banner_parts.screen_textures(part, shared):
+                        try:
+                            composed = banner_parts.place(banner_parts.decode(part, name), rgb, system)
+                        except Exception:  # noqa: BLE001, S112 - a screen vcinject can't place a picture on
+                            continue
+                        pixels[name] = (_pixels(composed), composed.width, composed.height)
+            if title or subtitle:
+                for part, _shared in parts:
+                    name = banner_parts.plate_texture(part)
+                    if name is None:
+                        continue
                     try:
-                        drawn = vcbanner.render_plate(_image(*found), title, subtitle)
-                    except Exception:  # noqa: BLE001 - not a plate vcinject can write on: as it is
-                        break
-                    pixels[PLATE_TEXTURE] = (_pixels(drawn), found[1], found[2])
-                    break
+                        drawn = vcbanner.render_plate(banner_parts.decode(part, name), title, subtitle)
+                    except Exception:  # noqa: BLE001, S112 - not a plate vcinject can write on: as it is
+                        continue
+                    pixels[name] = (_pixels(drawn), drawn.width, drawn.height)
         try:
             out = banner_look.recolour_model(model, system, frame, cart, pixels)[0]
         except (cgfx.CgfxError, texture.TextureError):

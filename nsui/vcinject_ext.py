@@ -257,20 +257,96 @@ def build_nes_vc(options, log=print):
 
 
 def _wrap_plate() -> None:
-    """The 3D banner's plate says PLATE instead of the title and "Released ..." line vcinject writes."""
+    """The 3D banner's plate says PLATE instead of the title and "Released ..." line vcinject writes,
+    and it's found in any model, not only in COMMON2 (nsui.banner_parts)."""
     from vcinject import vcbanner
 
     if getattr(vcbanner._replace_plate, "_nsui_plate", False):
         return
-    original = vcbanner._replace_plate
 
     def replace(cgfx_data, title, subtitle):
         if PLATE is not None:
             title, subtitle = PLATE[0] or title, PLATE[1] or subtitle
-        return original(cgfx_data, title, subtitle)
+        return _write_plate(cgfx_data, title, subtitle)
 
     replace._nsui_plate = True
     vcbanner._replace_plate = replace
+
+
+def _write_plate(cgfx_data: bytes, title: str, subtitle: str) -> bytes:
+    """The plate of one CGFX model (shared or a language's), wherever the model keeps it."""
+    from vcinject import vcbanner
+
+    from nsui import banner_parts
+
+    name = banner_parts.plate_texture(cgfx_data)
+    if name is None:
+        return cgfx_data
+    plate = vcbanner.render_plate(banner_parts.decode(cgfx_data, name), title, subtitle)
+    return banner_parts.put(cgfx_data, name, plate)
+
+
+def _wrap_banner_parts() -> None:
+    """vcinject's 3D banner, with the game's picture on whichever texture is the model's screen: COMMON1
+    in Nintendo's banners, a red placeholder (in the shared model and each language's) in models made
+    with other injectors. The plate goes through _replace_plate (see _wrap_plate)."""
+    from vcinject import cgfx, vcbanner
+    from vcinject.errors import InjectError
+
+    from nsui import banner_parts
+
+    if getattr(vcbanner.build, "_nsui_parts", False):
+        return
+
+    def dress(data: bytes, screen, system: str, shared: bool) -> bytes:
+        for name in banner_parts.screen_textures(data, shared):
+            picture = banner_parts.place(banner_parts.decode(data, name), screen, system)
+            data = banner_parts.put(data, name, picture)
+        return data
+
+    def build(screen, title, year, publisher="", lang=None, system="gba"):
+        template = vcbanner.load_template(system)
+        common = dress(template.common, screen, system, True)
+        common = vcbanner._replace_plate(
+            common, title, vcbanner.released_text(lang or vcbanner.default_language(), year, publisher)
+        )
+        regions = {}
+        for index, region in vcbanner._region_sources(template).items():
+            region_lang = cgfx.REGIONS[index].split("-")[1] if index < len(cgfx.REGIONS) else "en"
+            region = dress(region, screen, system, False)
+            regions[index] = vcbanner._replace_plate(
+                region, title, vcbanner.released_text(region_lang, year, publisher)
+            )
+        return cgfx.Cbmd(common, regions, template.cwav).build()
+
+    build._nsui_parts = True
+    vcbanner.build = build
+
+    def validate(banner: bytes):
+        parsed = cgfx.Cbmd.parse(banner)
+        parts = [parsed.common, *parsed.regions.values()]
+        if not banner_parts.screen_textures(parsed.common) and not any(
+            banner_parts.screen_textures(r, False) for r in parsed.regions.values()
+        ):
+            raise InjectError("This banner has no picture texture; it is not a 3D VC banner.")
+        if not any(banner_parts.plate_texture(c) for c in parts):
+            raise InjectError("This banner has no 'Virtual Console' plate texture.")
+        return parsed
+
+    vcbanner._validate = validate
+    vcbanner._load.cache_clear()
+
+    # A banner model chosen for this build (LOOK) is the user's file: never move it aside as damaged.
+    from vcinject import template as vc_template
+
+    original_quarantine = vc_template.quarantine
+
+    def quarantine(path):
+        if LOOK is not None and Path(path).resolve() == LOOK[1].resolve():
+            return None
+        return original_quarantine(path)
+
+    vc_template.quarantine = quarantine
 
 
 def _wrap_gb_patch() -> None:
@@ -422,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     _wrap_templates()
     _wrap_forwarders()
     _wrap_plate()
+    _wrap_banner_parts()
     _wrap_gb_patch()
     if argv[:2] == ["setup", "--gbvc-donor"]:
         try:
