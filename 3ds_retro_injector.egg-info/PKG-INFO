@@ -1,0 +1,14 @@
+Metadata-Version: 2.4
+Name: 3ds-retro-injector
+Version: 0.5.1
+Summary: 3DS Retro Injector: a self-hosted web app that turns retro ROMs into installable 3DS titles
+License: MIT
+Requires-Python: >=3.12
+License-File: LICENSE
+License-File: NOTICE.md
+Requires-Dist: fastapi==0.168.4
+Requires-Dist: uvicorn==0.58.0
+Requires-Dist: python-multipart==0.0.37
+Requires-Dist: jinja2==3.1.6
+Requires-Dist: segno==1.6.6
+Dynamic: license-file
