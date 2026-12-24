@@ -123,7 +123,8 @@ def test_wrapper_plate_and_patch(monkeypatch):
     from vcinject import gbvc, vcbanner
 
     seen = {}
-    monkeypatch.setattr(vcbanner, "_replace_plate", lambda data, title, sub: (title, sub))
+    monkeypatch.setattr(vcinject_ext, "_write_plate", lambda data, title, sub: (title, sub))
+    monkeypatch.setattr(vcbanner, "_replace_plate", vcbanner._replace_plate)  # put back afterwards
     monkeypatch.setattr(gbvc.GbVcTemplate, "build", lambda self: gbvc._EMPTY_PATCH)
     empty = gbvc._EMPTY_PATCH
     vcinject_ext._wrap_plate()
