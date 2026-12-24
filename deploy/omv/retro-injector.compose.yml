@@ -3,7 +3,7 @@
 # (template: retro-injector.env.example; the old NSUI_ names still work). No personal values live in this file.
 services:
   retro-injector:
-    # latest follows main. Pin a version with RETRO_TAG (for example sha-abc1234 or v0.5.0).
+    # latest follows main. Pin a version with RETRO_TAG (for example sha-abc1234 or v0.5.1).
     image: ghcr.io/deltagemini/3ds-retro-injector:${RETRO_TAG:-${NSUI_TAG:-latest}}
     container_name: retro-injector
     restart: unless-stopped
