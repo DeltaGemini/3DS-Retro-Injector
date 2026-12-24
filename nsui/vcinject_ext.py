@@ -145,6 +145,7 @@ PLATE: tuple[str, str] | None = (
     None  # (title, second line) for the Virtual Console plate; "" keeps vcinject's
 )
 GB_PATCH: bytes | None = None  # a Game Boy VC .patch file for Nintendo's Game Boy emulator
+PLATE_LOGO: tuple[bytes, str] | None = None  # (the game's logo picture, "logo" or "logo_only") for the plate
 LOOK: tuple[str, Path] | None = (
     None  # (console, banner.bin): a banner model worn instead of the installed look
 )
@@ -282,7 +283,21 @@ def _write_plate(cgfx_data: bytes, title: str, subtitle: str) -> bytes:
     name = banner_parts.plate_texture(cgfx_data)
     if name is None:
         return cgfx_data
-    plate = vcbanner.render_plate(banner_parts.decode(cgfx_data, name), title, subtitle)
+    template = banner_parts.decode(cgfx_data, name)
+    if PLATE_LOGO is not None:
+        import io
+
+        from PIL import Image
+
+        try:
+            logo = Image.open(io.BytesIO(PLATE_LOGO[0]))
+            logo.load()
+        except Exception:  # noqa: BLE001 - checked before the build; keep the title text if it fails
+            logo = None
+        if logo is not None:
+            plate = banner_parts.logo_plate(template, logo, subtitle, PLATE_LOGO[1])
+            return banner_parts.put(cgfx_data, name, plate)
+    plate = vcbanner.render_plate(template, title, subtitle)
     return banner_parts.put(cgfx_data, name, plate)
 
 
@@ -434,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
         print("error: " + tool_missing("vcinject"), file=sys.stderr)
         return 1
     register()
-    global NES_EMULATOR, FORWARDER_OPTIONS, PLATE, GB_PATCH, LOOK
+    global NES_EMULATOR, FORWARDER_OPTIONS, PLATE, GB_PATCH, LOOK, PLATE_LOGO
     if "--nes-emulator" in argv:
         i = argv.index("--nes-emulator")
         NES_EMULATOR = argv[i + 1] if i + 1 < len(argv) else ""
@@ -474,6 +489,17 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         del argv[i : i + 2]
+    if "--plate-logo" in argv:
+        i = argv.index("--plate-logo")
+        try:
+            style = argv[i + 2]
+            if style not in ("logo", "logo_only"):
+                raise ValueError(style)
+            PLATE_LOGO = (Path(argv[i + 1]).read_bytes(), style)
+        except (IndexError, OSError, ValueError) as exc:
+            print(f"error: --plate-logo takes PICTURE STYLE (logo or logo_only): {exc}", file=sys.stderr)
+            return 2
+        del argv[i : i + 3]
     if "--gb-patch" in argv:
         i = argv.index("--gb-patch")
         try:

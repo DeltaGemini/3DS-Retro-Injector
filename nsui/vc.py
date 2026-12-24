@@ -198,6 +198,8 @@ class VcOptions:
     plate_title: str = ""  # the 3D banner's plate: own title and second line ("" = vcinject's)
     plate_subtitle: str = ""
     gb_patch: bytes = b""  # a Game Boy VC .patch file (Nintendo's Game Boy emulator only)
+    plate_logo: bytes = b""  # the game's logo for the plate (nsui.banner_parts.logo_plate)
+    plate_style: str = "text"  # text, logo or logo_only
 
 
 def _save_arg(save: str, rtc: str) -> str:
@@ -234,6 +236,9 @@ def build(
             cmd.append("--no-icon-frame")
         if opts.plate_title or opts.plate_subtitle:
             cmd += ["--plate-text", json.dumps({"title": opts.plate_title, "subtitle": opts.plate_subtitle})]
+        if opts.plate_logo and opts.plate_style in ("logo", "logo_only"):
+            (work / "logo.img").write_bytes(opts.plate_logo)
+            cmd += ["--plate-logo", str(work / "logo.img"), opts.plate_style]
         if opts.gb_patch and system in ("gb", "gbc"):
             (work / "game.patch").write_bytes(opts.gb_patch)
             cmd += ["--gb-patch", str(work / "game.patch")]

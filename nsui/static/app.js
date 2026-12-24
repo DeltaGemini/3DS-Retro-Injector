@@ -307,7 +307,7 @@ function setupBuild() {
   };
   const modelId = () => { const el = checkedValue(form, "banner_model"); return el && el.value ? el.value : (defaults[system] || {}).id || ""; };
 
-  const DRESS_FIELDS = ["title", "plate_title", "plate_subtitle", "released", "publisher", "plate_lang", "banner_art", "banner_fit", "banner_x", "banner_y"];
+  const DRESS_FIELDS = ["title", "plate_title", "plate_subtitle", "released", "publisher", "plate_lang", "banner_art", "banner_fit", "banner_x", "banner_y", "plate_style", "logo_art"];
   const box = $("[data-viewer]"), still = $("[data-still]", box), empty = $("[data-viewer-empty]", box);
   const tag = $("[data-viewer-tag]"), hint = $("[data-viewer-hint]");
   let viewer = null;
@@ -351,8 +351,10 @@ function setupBuild() {
         const el = form.elements[name];
         if (el && !(el instanceof RadioNodeList)) body.set(name, el.value);
       }
-      const file = form.elements.banner && form.elements.banner.files && form.elements.banner.files[0];
-      if (file) body.set("banner", file);
+      for (const name of ["banner", "logo"]) {
+        const input = form.elements[name], file = input && input.files && input.files[0];
+        if (file) body.set(name, file);
+      }
       const res = await fetch("/preview/dressed", { method: "POST", body, credentials: "same-origin" });
       if (seq !== lookSeq) return; // a newer change arrived meanwhile
       if (res.ok) { const urls = await res.json(); sceneUrl = urls.scene; stillUrl = urls.still; }
@@ -374,7 +376,7 @@ function setupBuild() {
     hint.textContent = "";
   }
   form.addEventListener("change", (e) => {
-    if (["banner_model", "frame_pick", "cart_pick", "banner", "banner_art", ...DRESS_FIELDS].includes(e.target.name)) updateLook();
+    if (["banner_model", "frame_pick", "cart_pick", "banner", "logo", ...DRESS_FIELDS].includes(e.target.name)) updateLook();
   });
   form.addEventListener("input", (e) => {
     if (DRESS_FIELDS.includes(e.target.name)) { clearTimeout(timer); timer = setTimeout(updateLook, 450); }
@@ -448,17 +450,21 @@ function setupArt(form, getSystem, onIcon) {
   const box = $("[data-art]", form);
   if (!box || !box.hasAttribute("data-art-ready")) return;
   const grid = $("[data-art-grid]", box), status = $("[data-art-status]", box), again = $("[data-art-find]", box);
-  const slots = { banner: $("[data-art-banner]", box), icon: $("[data-art-icon]", box) };
+  const slots = { banner: $("[data-art-banner]", box), icon: $("[data-art-icon]", box), logo: $("[data-art-logo]", box) };
   const rom = $("[data-rom]", form), title = $("[data-title]", form), project = $("input[name=project]", form);
-  let crc = "", seq = 0, shownBanner = slots.banner.value;
+  let crc = "", seq = 0;
+  const shown = { banner: slots.banner.value, logo: slots.logo.value };
 
   const mark = () => {
-    if (slots.banner.value !== shownBanner) { // the preview wears the chosen picture
-      shownBanner = slots.banner.value;
-      slots.banner.dispatchEvent(new Event("change", { bubbles: true }));
+    for (const slot of ["banner", "logo"]) { // the preview wears the chosen picture and logo
+      if (slots[slot].value === shown[slot]) continue;
+      shown[slot] = slots[slot].value;
+      const style = form.elements.plate_style;
+      if (slot === "logo" && slots.logo.value && style && style.value === "text") style.value = "logo";
+      slots[slot].dispatchEvent(new Event("change", { bubbles: true }));
     }
     $$(".art-card", grid).forEach((card) => {
-      for (const slot of ["banner", "icon"]) {
+      for (const slot of ["banner", "icon", "logo"]) {
         const on = slots[slot].value === card.dataset.ref;
         const b = $(`[data-slot=${slot}]`, card);
         b.setAttribute("aria-pressed", on ? "true" : "false");
@@ -480,7 +486,7 @@ function setupArt(form, getSystem, onIcon) {
     cap.textContent = `${p.label} · ${p.source}`;
     const row = document.createElement("div");
     row.className = "art-use";
-    for (const [slot, text] of [["banner", "Banner"], ["icon", "Icon"]]) {
+    for (const [slot, text] of [["banner", "Banner"], ["icon", "Icon"], ["logo", "Logo"]]) {
       const b = document.createElement("button");
       b.type = "button"; b.className = "btn btn-small"; b.dataset.slot = slot; b.textContent = text;
       b.addEventListener("click", () => {
@@ -543,7 +549,7 @@ function setupArt(form, getSystem, onIcon) {
     mark();
   }
 
-  rom.addEventListener("change", () => { slots.banner.value = ""; slots.icon.value = ""; mark(); look(); });
+  rom.addEventListener("change", () => { slots.banner.value = ""; slots.icon.value = ""; slots.logo.value = ""; mark(); look(); });
   again.addEventListener("click", look);
   if (project || slots.banner.value || slots.icon.value) {
     const pre = [slots.banner.value, slots.icon.value].filter(Boolean);

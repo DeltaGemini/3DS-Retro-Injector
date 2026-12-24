@@ -367,3 +367,32 @@ def test_dressed_preview_route(client, looks):
     assert post(mid="nope").status_code == 404
     assert post(frame="red").status_code == 400
     assert client.get("/preview/dressed/0000.json").status_code == 404
+
+
+def test_dressed_preview_takes_a_logo(client, looks, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    from nsui import preview
+
+    seen = []
+    real = preview.dressed
+
+    def spy(*args, **kwargs):
+        seen.append((kwargs.get("logo") is not None, kwargs.get("plate_style")))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(preview, "dressed", spy)
+
+    buf = io.BytesIO()
+    Image.new("RGBA", (60, 20), (200, 0, 0, 255)).save(buf, "PNG")
+    data = {"mid": "look-gba", "title": "One", "plate_style": "logo"}
+    with_logo = client.post(
+        "/preview/dressed", data=data, files={"logo": ("l.png", buf.getvalue(), "image/png")}
+    )
+    plain = client.post("/preview/dressed", data={"mid": "look-gba", "title": "One"})
+    assert with_logo.status_code == 200 and with_logo.json() != plain.json()
+    assert seen[0] == (True, "logo") and seen[1] == (False, "text")
+    # a style with no logo is the title text
+    assert client.post("/preview/dressed", data=data).json() == plain.json()

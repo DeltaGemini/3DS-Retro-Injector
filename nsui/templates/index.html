@@ -47,7 +47,8 @@
           <div class="art-grid" data-art-grid></div>
           <input type="hidden" name="banner_art" value="{{ v.banner_art }}" data-art-banner>
           <input type="hidden" name="icon_art" value="{{ v.icon_art }}" data-art-icon>
-          {% if v.banner_art or v.icon_art %}<p class="hint js-hide">Pictures chosen earlier are kept.</p>{% endif %}
+          <input type="hidden" name="logo_art" value="{{ v.logo_art }}" data-art-logo>
+          {% if v.banner_art or v.icon_art or v.logo_art %}<p class="hint js-hide">Pictures chosen earlier are kept.</p>{% endif %}
         </div>
         <div class="grid2">
           <label class="lbl">Icon picture
@@ -70,9 +71,18 @@
             <label class="hint">Top ↑ ↓ bottom <input class="in" type="range" name="banner_y" min="-100" max="100" step="5" value="{{ v.banner_y }}"></label>
           </div>
         </div>
-        <details class="more" {% if v.plate_title or v.plate_subtitle %}open{% endif %}>
-          <summary>Plate text (3D Virtual Console banners)</summary>
+        <details class="more" {% if v.plate_title or v.plate_subtitle or v.plate_style != "text" %}open{% endif %}>
+          <summary>Plate (3D Virtual Console banners)</summary>
           <p class="hint">The plate under the 3D model normally shows the title and "Released &lt;year&gt;" in each console language. Words here replace them in every language. Leave a line empty to keep it.</p>
+          <div class="grid2">
+            <label class="lbl">Plate shows
+              <select class="in" name="plate_style" data-plate-style>
+                {% for key, name in [("text", "The title"), ("logo", "The game's logo, with the second line"), ("logo_only", "The logo alone (no plate)")] %}<option value="{{ key }}" {% if key == v.plate_style %}selected{% endif %}>{{ name }}</option>{% endfor %}
+              </select></label>
+            <label class="lbl">Logo picture (a file here beats a picked one)
+              <input class="in" type="file" name="logo" accept="image/*"></label>
+          </div>
+          <p class="hint">Pick a logo with the Logo button on a picture above, or choose a file. On the 3DS the logo is drawn in grey: the plate holds no colour.</p>
           <div class="grid2">
             <label class="lbl">First line
               <input class="in" type="text" name="plate_title" maxlength="64" placeholder="The title" value="{{ v.plate_title }}"></label>

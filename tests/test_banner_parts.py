@@ -70,3 +70,39 @@ def test_textures_vcinject_cannot_write_are_encoded_here():
     assert out != data and len(out) == len(data)
     r, g, b, _a = banner_parts.decode(out, "COMMON1").getpixel((32, 32))
     assert g > 150 and r < 60
+
+
+def _plate_template():
+    from PIL import Image
+
+    # a plate: transparent corners, a dark "Virtual Console" badge left, a light text area right
+    img = Image.new("RGBA", (256, 64), (0, 0, 0, 0))
+    for y in range(4, 60):
+        for x in range(4, 252):
+            img.putpixel((x, y), (90, 90, 90, 255) if x < 64 else (235, 235, 235, 255))
+    return img
+
+
+def _logo():
+    from PIL import Image, ImageDraw
+
+    logo = Image.new("RGBA", (200, 80), (0, 0, 0, 0))
+    ImageDraw.Draw(logo).ellipse((10, 10, 190, 70), fill=(250, 200, 30, 255))
+    return logo
+
+
+def test_logo_replaces_the_title_and_keeps_the_second_line():
+    plate = banner_parts.logo_plate(_plate_template(), _logo(), "Released: 2001", "logo")
+    assert plate.size == (256, 64)
+    assert plate.getpixel((10, 32))[:3] == (90, 90, 90)  # the badge is kept
+    assert plate.getpixel((0, 0))[3] == 0  # so are the see-through corners
+    middle = [plate.getpixel((x, 25)) for x in range(120, 200)]
+    assert any(abs(r - g) < 3 and r < 230 for r, g, b, a in middle)  # the logo, in grey
+    assert all(abs(r - g) < 3 and abs(g - b) < 3 for r, g, b, a in middle)  # no colour: the plate is LA8
+
+
+def test_logo_alone_makes_the_rest_of_the_plate_see_through():
+    plate = banner_parts.logo_plate(_plate_template(), _logo(), "Released: 2001", "logo_only")
+    assert plate.getpixel((10, 32))[3] == 0  # no badge, no plate
+    assert plate.getpixel((128, 32))[3] == 255  # the logo
+    assert all(plate.getpixel((x, 0))[3] == 0 for x in range(256))  # a clear border

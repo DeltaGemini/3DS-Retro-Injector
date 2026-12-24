@@ -143,3 +143,20 @@ def test_wrapper_refuses_bad_plate_json(capsys):
     pytest.importorskip("vcinject")
     assert vcinject_ext.main(["build", "x.gb", "--plate-text", "{nope"]) == 2
     assert "--plate-text" in capsys.readouterr().err
+
+
+def test_wrapper_takes_a_plate_logo(tmp_path, capsys, monkeypatch):
+    pytest.importorskip("vcinject")
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(b"\x89PNG not checked here")
+    monkeypatch.setattr(vcinject_ext, "PLATE_LOGO", None)
+    assert vcinject_ext.main(["build", "x.gb", "--plate-logo", str(logo), "sideways"]) == 2
+    assert "--plate-logo" in capsys.readouterr().err
+
+
+def test_plate_style_is_checked():
+    with pytest.raises(BuildError, match="plate style"):
+        Options(plate_style="spin").validate()
+    with pytest.raises(BuildError, match="logo"):
+        Options(plate_style="logo", plate_logo=b"nope").validate()
+    Options(plate_style="logo").validate()  # no logo: title text, noted
