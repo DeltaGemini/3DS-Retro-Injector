@@ -241,7 +241,7 @@ def test_titles_from_database_names(name, long, short):
 
 def test_checksum_match_fills_the_game_details(rm, monkeypatch):
     monkeypatch.setattr(artwork, "_release_database", lambda db: FakeDb())
-    monkeypatch.setattr(artwork, "_year_and_publisher", lambda db, crc: ("2001", "Nintendo"))
+    monkeypatch.setattr(artwork, "_year_and_publisher", lambda *a, **k: ("2001", "Nintendo"))
     game = artwork.find("gba", "golden.gba", "", "1234abcd").to_dict()["game"]
     assert game == {
         "title": "Golden Sun",
@@ -311,3 +311,26 @@ def test_picture_lists_fall_back_to_a_temporary_folder(monkeypatch, tmp_path):
         assert folder == tmp_path / "retro-injector-art" and folder.is_dir()
     finally:
         locked.chmod(0o700)
+
+
+def test_year_comes_from_the_matched_release_when_the_dump_differs(monkeypatch):
+    import vcinject.artwork as vc_artwork
+
+    class Db:
+        by_crc = {"AAAA0000": "Game (USA)"}
+        crcs = {"Game (USA)": ["AAAA0000"], "Game (Japan)": ["BBBB0000"]}
+
+        def sibling_crcs(self, name):
+            return list(self.crcs[name])
+
+        def siblings(self, name):
+            return ["Game (Japan)"]
+
+    table = {("releaseyear", "BBBB0000"): "2002", ("publisher", "AAAA0000"): "Maker"}
+
+    def metadata(field, crcs, system):
+        return next((table[(field, c)] for c in crcs if (field, c) in table), None)
+
+    monkeypatch.setattr(vc_artwork, "_metadata", metadata)
+    # a ROM found by its file name: its own checksum (FFFF0000) isn't listed
+    assert artwork._year_and_publisher("db", "FFFF0000", "Game (USA)", Db()) == ("2002", "Maker")
