@@ -417,21 +417,34 @@ def find_by_checksum(system: str, crc: str, rom_name: str) -> Found | None:
     how = "checksum" if match.method == "crc" else "file name"
     found = Found(pictures, f"{match.name}, by its {how} (libretro)", match.method in ("crc", "filename"))
     found.game = match.name
-    found.year, found.publisher = _year_and_publisher(database, crc)
+    found.year, found.publisher = _year_and_publisher(database, crc, match.name, db)
     return found
 
 
-def _year_and_publisher(database: str, crc: str) -> tuple[str, str]:
-    """From libretro's metadata lists (vcinject downloads and keeps them). Empty when unknown."""
-    if not crc:
-        return "", ""
+def _year_and_publisher(database: str, crc: str, name: str = "", db=None) -> tuple[str, str]:
+    """From libretro's metadata lists (vcinject downloads and keeps them). Empty when unknown.
+
+    Looks under the ROM's checksum, then the matched release's own checksums (a ROM found by its file
+    name is often a different dump), then its other regional releases: the year is often only listed
+    for one of them."""
     try:
         from vcinject.artwork import _metadata
 
         _use_writable_cache()
+        if db is None:
+            db = _release_database(database)
+        name = name or db.by_crc.get(crc, "")
+        crcs = [crc] if crc else []
+        if name:
+            crcs += db.sibling_crcs(name)
+            for other in db.siblings(name):
+                crcs += db.crcs.get(other, [])
+        crcs = list(dict.fromkeys(crcs))
+        if not crcs:
+            return "", ""
         return (
-            _metadata("releaseyear", [crc], database) or "",
-            _metadata("publisher", [crc], database) or "",
+            _metadata("releaseyear", crcs, database) or "",
+            _metadata("publisher", crcs, database) or "",
         )
     except Exception:  # noqa: BLE001 - offline, or an older vcinject: the form just stays empty
         return "", ""

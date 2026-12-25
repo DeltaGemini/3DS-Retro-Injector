@@ -292,8 +292,12 @@ td.actions { white-space: nowrap; }
   h1 { font-size: 24px; }
   .card { padding: 14px 16px; }
   .status { display: none; }
-  .nav { order: 3; width: 100%; }
-  .nav a { flex: 1; text-align: center; }
+  .top-row { padding-top: 10px; padding-bottom: 10px; gap: 8px 10px; }
+  .top-row .theme { margin-left: auto; }
+  .brand { font-size: 15px; }
+  input[type="range"].in { width: 100%; }
+  .nav { order: 3; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .nav a { text-align: center; white-space: nowrap; padding: 9px 4px; }
   .grid2, .grid3, .cards-3, .result-grid, .fix-grid { grid-template-columns: minmax(0, 1fr); }
   .cards-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cards-models { grid-template-columns: repeat(2, minmax(0, 1fr)); }

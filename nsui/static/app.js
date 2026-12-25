@@ -540,6 +540,8 @@ function setupArt(form, getSystem, onIcon) {
     if (game.title && rom.files[0]) {
       autoFill(form, { title: game.title, long_title: game.long_title !== game.title ? game.long_title : "",
                        publisher: game.publisher, released: game.year });
+      const year = form.elements.released;
+      if (year) year.placeholder = game.year ? "From the database" : "Not in the database: type it";
     }
     const notes = (found.notes || []).join(" ");
     status.textContent = found.pictures.length
