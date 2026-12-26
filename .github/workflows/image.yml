@@ -64,9 +64,9 @@ jobs:
           for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 2; done
           python3 scripts/make_test_roms.py roms
           for f in test.gba test.gb test.gbc; do
-            curl -fsS -F rom=@roms/$f -o "$f.cia" http://127.0.0.1:8080/build
+            scripts/ci_build.sh retro-injector-arm "$f.cia" -F rom=@roms/$f
             test "$(stat -c %s "$f.cia")" -gt 100000
           done
-          curl -fsS -F rom=@roms/test.gba -F engine=vcinject -o vc.cia http://127.0.0.1:8080/build
+          scripts/ci_build.sh retro-injector-arm vc.cia -F rom=@roms/test.gba -F engine=vcinject
           test "$(stat -c %s vc.cia)" -gt 100000
           docker rm -f retro-injector-arm
