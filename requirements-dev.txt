@@ -3,4 +3,4 @@ pytest
 httpx
 ruff
 # vcinject at the commit the Dockerfile pins (VCINJECT_REF), for the forwarder wrapper tests
-vcinject @ git+https://github.com/DeltaGemini/vcinject@80f9f9c20a0fefd13d5d2086e67f5f97b5e39dd0  # personal-data: allow
+vcinject @ git+https://github.com/DeltaGemini/vcinject@3253153ae06e19a607812d1002a8f44b9009d183  # personal-data: allow
