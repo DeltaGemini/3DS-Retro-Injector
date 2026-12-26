@@ -38,11 +38,11 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
           python3 scripts/make_test_roms.py roms
           for f in test.gba test.gb test.gbc; do
-            curl -fsS -F rom=@roms/$f -o "$f.cia" http://127.0.0.1:8080/build
+            scripts/ci_build.sh retro-injector "$f.cia" -F rom=@roms/$f
             test "$(stat -c %s "$f.cia")" -gt 100000
             ls -l "$f.cia"
           done
-          curl -fsS -F rom=@roms/test.gba -F engine=vcinject -F released=2004 -o vc.cia http://127.0.0.1:8080/build
+          scripts/ci_build.sh retro-injector vc.cia -F rom=@roms/test.gba -F engine=vcinject -F released=2004
           test "$(stat -c %s vc.cia)" -gt 100000
           ls -l vc.cia
           curl -fsS http://127.0.0.1:8080/templates | grep -q 'Game Boy Advance'
@@ -52,7 +52,7 @@ jobs:
           curl -fsS -F kind=forwarder -F system=gg -F files=@fwd.cxi -o added.html http://127.0.0.1:8080/templates
           grep -q 'Game Gear (RetroArch) template installed' added.html
           head -c 32768 /dev/zero > roms/test.gg
-          curl -fsS -F rom=@roms/test.gg -o gg.cia http://127.0.0.1:8080/build
+          scripts/ci_build.sh retro-injector gg.cia -F rom=@roms/test.gg
           test "$(stat -c %s gg.cia)" -gt 100000
           ls -l gg.cia
           docker rm -f retro-injector

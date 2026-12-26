@@ -11,7 +11,7 @@ RUN cargo build --release --locked -p gba2cia
 # tools it drives (makerom and bannertool), built from the revisions vcinject pins.
 FROM python:3.13-slim-trixie AS vc
 ARG VCINJECT_REPO=https://github.com/DeltaGemini/vcinject
-ARG VCINJECT_REF=80f9f9c20a0fefd13d5d2086e67f5f97b5e39dd0
+ARG VCINJECT_REF=3253153ae06e19a607812d1002a8f44b9009d183
 RUN apt-get update && apt-get install -y --no-install-recommends git build-essential ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src

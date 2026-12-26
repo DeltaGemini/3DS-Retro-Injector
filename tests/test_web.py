@@ -108,11 +108,43 @@ def test_missing_goomba_is_explained(client, fake_tool, monkeypatch):
         raise OSError("offline")
 
     monkeypatch.setattr(urllib.request, "urlopen", boom)
+    monkeypatch.setattr(goomba.time, "sleep", lambda s: None)
     monkeypatch.setattr(goomba, "get_goomba", goomba.get_goomba)  # use the real one
     monkeypatch.setattr(goomba.tempfile, "gettempdir", lambda: str(fake_tool.parent / "empty"))
     (fake_tool.parent / "empty").mkdir()
     r = post(client, rom=synthetic_gb(), name="g.gb")
     assert r.status_code == 400 and "RETRO_GOOMBA_PATH" in r.text
+
+
+def test_goomba_download_is_tried_again(monkeypatch):
+    import hashlib
+    import http.client
+    import io
+
+    from nsui import goomba
+
+    data = b"goomba"
+    calls = []
+
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def flaky(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("connection reset")
+        if len(calls) == 2:
+            raise http.client.IncompleteRead(b"go")
+        return Response(data)
+
+    monkeypatch.setattr(goomba.urllib.request, "urlopen", flaky)
+    monkeypatch.setattr(goomba.time, "sleep", lambda s: None)
+    monkeypatch.setattr(goomba, "GOOMBA_SHA256", hashlib.sha256(data).hexdigest())
+    assert goomba._download() == data and len(calls) == 3
 
 
 def test_real_tool_builds_game_boy_cia(client, real_tool):

@@ -12,8 +12,10 @@ point RETRO_GOOMBA_PATH at it (in Docker, mount it into the container).
 from __future__ import annotations
 
 import hashlib
+import http.client
 import tempfile
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -47,6 +49,34 @@ def _cache_folder() -> Path:
         return Path(tempfile.gettempdir())
 
 
+ATTEMPTS = 3
+RETRY_WAIT = 2.0  # seconds before the second try, doubling after
+
+
+def _download() -> bytes:
+    """Goomba Color from GitHub, tried a few times so a brief server error doesn't fail a build."""
+    error = None
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            time.sleep(RETRY_WAIT * 2 ** (attempt - 1))
+        try:
+            with urllib.request.urlopen(GOOMBA_URL, timeout=20) as resp:  # noqa: S310 (fixed https URL)
+                data = resp.read(1024 * 1024)
+        except (OSError, http.client.HTTPException) as exc:
+            error = exc
+            continue
+        if hashlib.sha256(data).hexdigest() == GOOMBA_SHA256:
+            return data
+        error = None
+    if error is None:
+        raise BuildError("The downloaded Goomba Color file did not match its expected checksum.")
+    raise BuildError(
+        "Game Boy support needs the Goomba Color emulator, and it could not be downloaded. "
+        "Download goomba.gba yourself and set RETRO_GOOMBA_PATH to it"
+        + (" (mount it into the container)." if settings.install_kind == "docker" else ".")
+    ) from error
+
+
 def get_goomba() -> bytes:
     """Return the Goomba Color GBA ROM: the user's own file, the cached download, or a fresh download."""
     if settings.goomba_path:
@@ -59,17 +89,7 @@ def get_goomba() -> bytes:
     with _lock:
         if cache.exists() and hashlib.sha256(cache.read_bytes()).hexdigest() == GOOMBA_SHA256:
             return cache.read_bytes()
-        try:
-            with urllib.request.urlopen(GOOMBA_URL, timeout=20) as resp:  # noqa: S310 (fixed https URL)
-                data = resp.read(1024 * 1024)
-        except OSError as exc:
-            raise BuildError(
-                "Game Boy support needs the Goomba Color emulator, and it could not be downloaded. "
-                "Download goomba.gba yourself and set RETRO_GOOMBA_PATH to it"
-                + (" (mount it into the container)." if settings.install_kind == "docker" else ".")
-            ) from exc
-        if hashlib.sha256(data).hexdigest() != GOOMBA_SHA256:
-            raise BuildError("The downloaded Goomba Color file did not match its expected checksum.")
+        data = _download()
         tmp = cache.with_suffix(".part")
         tmp.write_bytes(data)
         tmp.replace(cache)
