@@ -9,3 +9,6 @@ __pycache__/
 *.gba
 *.gb
 *.gbc
+
+# Private notes for coding agents (never commit)
+.local/
